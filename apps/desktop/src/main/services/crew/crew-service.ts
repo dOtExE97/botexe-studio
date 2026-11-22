@@ -34,7 +34,8 @@ export const DEFAULT_CREW_CONFIG: CrewConfig = {
 };
 
 export type CrewEventArt =
-  | 'sag' | 'emote' | 'herausforderung' | 'kampf' | 'kampf-ende' | 'xp' | 'levelup' | 'boss' | 'weg';
+  | 'sag' | 'emote' | 'herausforderung' | 'herausforderung-ende' | 'kampf' | 'kampf-ende' | 'xp' | 'levelup'
+  | 'boss' | 'weg';
 
 export interface FigurInfo { id: string; name: string; level: number; titel: string; farbe: Farbe; hut: Hut }
 
@@ -74,9 +75,10 @@ export function crewAbgeschirmt(wo: string, f: () => void): void {
       `Fehler in den Crew-Eidechsen (${wo}) — der Rest läuft weiter`, (err as Error).stack ?? String(err));
   }
 }
-/** Abspielzeit je Kampfschritt im Overlay + Nachlauf (Animations-Takt, keine Balance). */
-const SCHRITT_MS = 1100;
-const NACHLAUF_MS = 3000;
+/** Abspielzeit je Kampfschritt im Overlay + Nachlauf (Animations-Takt, keine Balance).
+ *  Das Widget (crew-eidechsen.js) hat dieselben Werte — ein Test prüft die Gleichheit. */
+export const SCHRITT_MS = 1100;
+export const NACHLAUF_MS = 3000;
 const TEST_PREFIX = 'test:';
 const PAUSE_TEXT = "⚓ Kämpfe gibt's in der Pause!";
 const graphemes = new Intl.Segmenter('de', { granularity: 'grapheme' });
@@ -145,8 +147,11 @@ export class CrewService {
       log.gedrosselt('crew:bot', 60_000, 'info', SCOPE, 'Chat-Bot ignoriert (keine Figur)');
       return;
     }
-    const text = (e.text ?? '').trim();
-    const sticker = e.sticker ?? [];
+    const roh = e.text ?? '';
+    const text = roh.trim();
+    // Sticker-Positionen beziehen sich auf den Originaltext: um die vorn abgeschnittenen Zeichen verschieben.
+    const vorn = roh.length - roh.trimStart().length;
+    const sticker = vorn ? (e.sticker ?? []).map((s) => ({ ...s, index: Math.max(0, s.index - vorn) })) : (e.sticker ?? []);
     const befehl = befehlLesen(text, this.cfg.befehle);
     if (u.isBroadcaster) {
       this.alex = { id: u.id, namen: [u.nickname, u.userId].filter((n): n is string => !!n).map((n) => n.toLowerCase()) };
@@ -170,7 +175,7 @@ export class CrewService {
       this.xpZuletzt.set(m.id, jetzt);
       this.xpGeben(m.id, REGELN.xp.chat);
     }
-    if (this.boss.laeuft()) this.bossAngriff(m);
+    if (this.aktiv && this.boss.laeuft()) this.bossAngriff(m);
     if (befehl) return this.befehl(befehl.befehl, befehl.arg, m, u);
     if (text.startsWith('!')) return; // fremder Befehl: keine Blase
     if (this.aktiv) this.blase(m.id, text, sticker);
@@ -188,7 +193,29 @@ export class CrewService {
     if (aktiv === this.aktiv) return;
     this.aktiv = aktiv;
     log.info(SCOPE, `Crew ${aktiv ? 'aktiv' : 'pausiert'} (Szene: ${name ?? 'unbekannt'})`);
+    if (!aktiv) this.pausieren();
     this.sendeZustand();
+  }
+
+  /** Wechsel ins Spiel: Boss still abbrechen (Trost-XP, kein Chat-Text), offene Anfrage und
+   *  Schlange still verwerfen. Ein laufendes Duell darf zu Ende spielen. */
+  private pausieren(): void {
+    const bz = this.boss.zustand();
+    if (bz) {
+      this.boss.abbrechen();
+      for (const id of bz.teilnehmer) this.xpGeben(id, REGELN.xp.bossNiederlage);
+      log.info(SCOPE, `Boss-Kampf abgebrochen – Szene nicht mehr aktiv (${bz.teilnehmer.length} Teilnehmer bekommen Trost-XP)`);
+    }
+    if (this.offen) {
+      const { a, b } = this.offen;
+      this.offen = null;
+      log.info(SCOPE, `Kampf-Anfrage ${this.name(a)} → ${this.name(b)} verworfen – Szene nicht mehr aktiv`);
+      this.event('herausforderung-ende', { a, b });
+    }
+    if (this.schlange.length) {
+      log.info(SCOPE, `${this.schlange.length} Anfrage(n) aus der Kampf-Schlange verworfen – Szene nicht mehr aktiv`);
+      this.schlange = [];
+    }
   }
 
   spielSieg(userId: string): void {
@@ -350,6 +377,7 @@ export class CrewService {
       const { a, b } = this.offen;
       this.offen = null;
       log.info(SCOPE, `Kampf-Anfrage ${this.name(a)} → ${this.name(b)} verfallen (keine Antwort)`);
+      this.event('herausforderung-ende', { a, b });
       this.antworte(`⌛ @${this.name(b)} hat nicht geantwortet – die Kampf-Anfrage ist verfallen.`, [a, b]);
     }
     if (this.kampf && jetzt >= this.kampf.endeUm) this.kampfEnde();
@@ -443,6 +471,7 @@ export class CrewService {
     }
     this.offen = null;
     log.info(SCOPE, `Kampf-Anfrage ${this.name(o.a)} → ${this.name(o.b)} abgelehnt/zurückgezogen`);
+    this.event('herausforderung-ende', { a: o.a, b: o.b });
     this.antworte(o.b === m.id
       ? `🏳️ @${this.name(o.b)} lehnt ab – kein Kampf gegen @${this.name(o.a)}.`
       : `🏳️ @${this.name(o.a)} zieht die Anfrage zurück.`, [o.a, o.b]);
@@ -484,11 +513,15 @@ export class CrewService {
     const ab = Object.prototype.hasOwnProperty.call(tabelle, wert) ? tabelle[wert] : undefined;
     if (ab === undefined) return this.ablehnen(m.id, `${art}-unbekannt`, `🤔 ${A}, „${eingabe}" kenne ich nicht. Zur Wahl: ${liste}`);
     if (ab > level) return this.ablehnen(m.id, `${art}-gesperrt`, `🔒 ${A}: ${anzeige(art === 'farbe' ? FARBE_NAME[wert as Farbe] : wert)} gibt's ab Level ${ab}`);
+    if ((art === 'hut' ? m.hut : m.farbe) === wert) {
+      log.gedrosselt('crew:aussehen-gleich', 60_000, 'info', SCOPE, `!${art}: ${m.nickname} hat schon ${wert} – nichts geändert`);
+      return;
+    }
     this.aendern(m.id, (x) => {
       if (art === 'hut') x.hut = wert as Hut;
       else x.farbe = wert as Farbe;
     });
-    log.info(SCOPE, `${m.nickname}: ${art} → ${wert}`);
+    log.gedrosselt('crew:aussehen', 60_000, 'info', SCOPE, `${m.nickname}: ${art} → ${wert}`);
     this.sendeZustand();
   }
 

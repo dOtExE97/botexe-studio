@@ -163,9 +163,12 @@ test('emote lässt Zeichen hüpfen, xp zeigt die Leiste, levelup setzt das Level
   w.onGameState(zustand());
   w.onGameEvent({ gameKind: 'crew', event: 'emote', payload: { id: 'twitch:2', zeichen: ['😂', '🔥'], bilder: ['https://x/k.png'] } });
   assert.equal(mitKlasse(root, 'crew-emote').length, 3);
+  // xpBisNaechstes = XP, die noch FEHLEN (levelAusXp): 30 von 90 → ein Drittel.
   w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:1', plus: 2, xp: 30, xpBisNaechstes: 60 } });
   const kalle = w.figuren.get('twitch:1');
   assert.ok(kalle.el.classList.contains('crew-zeigexp'));
+  assert.equal(mitKlasse(kalle.el, 'crew-xp-i')[0]!.style.transform, 'scaleX(0.333)');
+  w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:1', plus: 2, xp: 45, xpBisNaechstes: 45 } });
   assert.equal(mitKlasse(kalle.el, 'crew-xp-i')[0]!.style.transform, 'scaleX(0.5)');
   w.onGameEvent({ gameKind: 'crew', event: 'levelup', payload: { id: 'twitch:1', level: 4, titel: 'Leichtmatrose' } });
   assert.equal(mitKlasse(kalle.el, 'crew-lvl')[0]!.textContent, '4');
@@ -415,6 +418,21 @@ test('Duell spielt ab: Banner, Lebensleiste, Heilung aus der Leben-Differenz, K.
     assert.ok(!mia.el.classList.contains('crew-ko'), 'steht wieder auf');
     w.destroy();
   } finally { mock.timers.reset(); }
+});
+
+test('herausforderung-ende (!nein, verfallen, Szenenwechsel) nimmt den Marker sofort weg; fremdes Paar nicht', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  w.onGameEvent({ gameKind: 'crew', event: 'herausforderung', payload: { a: 'twitch:1', b: 'twitch:2', bisUm: Date.now() + 30_000 } });
+  assert.equal(mitKlasse(root, 'crew-ruf').length, 1);
+  w.onGameEvent({ gameKind: 'crew', event: 'herausforderung-ende', payload: { a: 'twitch:1', b: 'twitch:3' } });
+  assert.equal(mitKlasse(root, 'crew-ruf').length, 1, 'anderes Paar: Marker bleibt');
+  w.onGameEvent({ gameKind: 'crew', event: 'herausforderung-ende', payload: { a: 'twitch:1', b: 'twitch:2' } });
+  assert.equal(mitKlasse(root, 'crew-ruf').length, 0);
+  assert.equal(w.herausf, null);
+  w.destroy();
 });
 
 test('levelup: Häutung mit Banner und Perk-Hinweis', () => {

@@ -9,10 +9,11 @@
 //   onGameEvent({ gameKind:'crew', event, payload })
 //     'sag'     { id, text, art?, sticker?:[{bild,index}], an? }
 //     'emote'   { id, bilder:[url], zeichen:[emoji] }
-//     'xp'      { id, plus, xp (im Level), xpBisNaechstes }
+//     'xp'      { id, plus, xp (im Level), xpBisNaechstes (noch FEHLENDE XP; Bedarf = xp + xpBisNaechstes) }
 //     'levelup' { id, level, titel, perkAngebot?, perkBefehl?, neueSachen }
 //     'weg'     { id }
 //     'herausforderung' { a, b, bisUm }
+//     'herausforderung-ende' { a, b }  (abgelehnt, verfallen, Szene gewechselt → Marker weg)
 //     'kampf'      { a, b, ergebnis:{lebenStart, underdog?, schritte, sieger, verlierer}, figuren }
 //     'kampf-ende' { sieger, verlierer, xp:{[id]:n} }
 //     'boss'       { ereignisse:[start|treffer|schlag|ko|ende] } (crew-boss.ts)
@@ -58,6 +59,9 @@ const TIPPEN_MS = 420;
 const ANLAUF_MS = 1500;
 /** Kommt kein `kampf-ende`, räumt das Widget so lange nach dem erwarteten Ende selbst auf. */
 const KAMPF_NOTBREMSE_MS = 4000;
+/** Nur Ersatz, falls ein Boss-Start ohne gültiges `endeUm` ankommt: spiegelt REGELN.boss.dauerMs
+ *  (crew-regeln.ts). Die echte Endzeit kommt immer vom Service. */
+const BOSS_DAUER_ERSATZ_MS = 90_000;
 /** Kommt kein Boss-`ende`, wird der Boss so lange nach `endeUm` abgebaut. */
 const BOSS_NOTBREMSE_MS = 12000;
 /** Boss-Größe relativ zur Crew. */
@@ -809,7 +813,9 @@ class Figur {
   }
 
   zeigeXp(xp, bis) {
-    const anteil = bis > 0 ? Math.max(0, Math.min(1, xp / bis)) : 0;
+    // `bis` = noch fehlende XP (Service: levelAusXp) → Bedarf des Levels = xp + bis.
+    const bedarf = xp + bis;
+    const anteil = bedarf > 0 ? Math.max(0, Math.min(1, xp / bedarf)) : 0;
     this.xpI.style.transform = `scaleX(${Math.round(anteil * 1000) / 1000})`;
     this.el.classList.add('crew-zeigexp');
     clearTimeout(this.xpTimer);
@@ -1287,7 +1293,13 @@ export default class CrewWidget {
     const bis = Number(p.bisUm);
     const ms = Number.isFinite(bis) ? Math.max(500, Math.min(35000, bis - jetzt)) : 30000;
     const t = this.nach(ms, () => { if (this.herausf && this.herausf.timer === t) this.herausforderungWeg(); });
-    this.herausf = { fb, timer: t };
+    this.herausf = { a: fa.id, b: fb.id, fb, timer: t };
+  }
+
+  /** Service meldet: Anfrage abgelehnt/verfallen/verworfen → Marker sofort weg (nur dieses Paar). */
+  herausforderungEnde(p) {
+    const h = this.herausf;
+    if (h && h.a === p.a && h.b === p.b) this.herausforderungWeg();
   }
 
   herausforderungWeg() {
@@ -1688,7 +1700,7 @@ export default class CrewWidget {
   bossStart(e) {
     const endeUm = Number(e.endeUm);
     if (this.boss) { if (Number.isFinite(endeUm)) this.boss.endeUm = endeUm; return; }
-    this.bossZeigen(Number.isFinite(endeUm) ? endeUm : Date.now() + 90000, 100, false);
+    this.bossZeigen(Number.isFinite(endeUm) ? endeUm : Date.now() + BOSS_DAUER_ERSATZ_MS, 100, false);
   }
 
   bossZeigen(endeUm, prozent, sofort) {
@@ -2072,6 +2084,7 @@ export default class CrewWidget {
     if (!p) return;
     switch (event) {
       case 'herausforderung': this.herausforderung(p); return;
+      case 'herausforderung-ende': this.herausforderungEnde(p); return;
       case 'kampf': this.kampfStarten(p); return;
       case 'kampf-ende': this.kampfEnde(p); return;
       case 'boss': this.bossEreignisse(p.ereignisse); return;

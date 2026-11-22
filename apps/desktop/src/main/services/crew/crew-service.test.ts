@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { StudioEvent } from '@botexe/trigger-engine';
 import { CrewStore } from './crew-store';
-import { CrewService, DEFAULT_CREW_CONFIG, crewAbgeschirmt, type CrewZustand } from './crew-service';
+import { CrewService, DEFAULT_CREW_CONFIG, crewAbgeschirmt, SCHRITT_MS, NACHLAUF_MS, type CrewZustand } from './crew-service';
+import {
+  SCHRITT_MS as WIDGET_SCHRITT_MS, NACHLAUF_MS as WIDGET_NACHLAUF_MS,
+} from '../../../../../../packages/widget-kit/crew-eidechsen.js';
 import { REGELN, VERBOTENE_WOERTER, xpFuerNaechstes } from './crew-regeln';
 import type { DuellErgebnis } from './crew-kampf';
 import type { BossEreignis } from './crew-boss';
@@ -593,6 +596,123 @@ test('loeschen: Figur verschwindet aus Speicher und Deck; im laufenden Kampf abg
   assert.ok(c.svc.zustand().kampf);
   assert.equal(c.svc.loeschen(c.id('Bert')), false, 'mitten im Duell nicht löschbar');
   assert.ok(c.store.holen(c.id('Bert')));
+});
+
+test('xp-Event: xp + xpBisNaechstes ergibt den Bedarf des Levels (Widget-Leiste rechnet xp/(xp+bis))', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.store.aendern(c.id('Anna'), (m) => { m.xp = xpFuerLevel(4) + 17; });
+  c.vor(61_000);
+  c.leeren();
+  c.chat('Anna', 'noch da');
+  const xp = c.von('xp');
+  assert.equal(xp.length, 1);
+  const p = xp[0]!.payload;
+  assert.equal(p.xp, 17 + REGELN.xp.chat);
+  assert.equal(p.xp + p.xpBisNaechstes, xpFuerNaechstes(4));
+});
+
+test('Kampf-Takt: SCHRITT_MS/NACHLAUF_MS im Service = Konstanten im Widget', () => {
+  assert.equal(SCHRITT_MS, WIDGET_SCHRITT_MS);
+  assert.equal(NACHLAUF_MS, WIDGET_NACHLAUF_MS);
+});
+
+test('Szenenwechsel ins Spiel bricht den Boss still ab: keine Treffer, kein Chat-Text, Trost-XP, boss null', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.chat('Bert', 'hi');
+  c.vor(61_000);
+  assert.deepEqual(c.svc.bossStarten('app'), { ok: true });
+  c.chat('Anna', 'hau drauf');
+  c.chat('Bert', 'ich auch');
+  assert.equal(c.svc.zustand().boss!.teilnehmer.length, 2);
+  const xpVorher = { a: c.store.holen(c.id('Anna'))!.xp, b: c.store.holen(c.id('Bert'))!.xp };
+  c.leeren();
+  c.svc.szeneGewechselt('🎮 Fortnite');
+  assert.equal(c.svc.zustand().boss, null);
+  assert.equal(c.states.at(-1)!.boss, null, 'Overlay bekommt den Stand ohne Boss');
+  assert.equal(c.states.at(-1)!.aktiv, false);
+  assert.equal(c.store.holen(c.id('Anna'))!.xp, xpVorher.a + REGELN.xp.bossNiederlage);
+  assert.equal(c.store.holen(c.id('Bert'))!.xp, xpVorher.b + REGELN.xp.bossNiederlage);
+  c.vor(61_000);
+  c.chat('Anna', 'noch ein Schlag');
+  c.lauf(REGELN.boss.dauerMs + 6_000);
+  const bossEv = c.von('boss').flatMap((e) => e.payload.ereignisse as BossEreignis[]);
+  assert.equal(bossEv.filter((e) => e.art === 'treffer' || e.art === 'ende').length, 0, 'keine Treffer, kein Ende mehr');
+  assert.equal(c.antworten.length, 0, 'keine Boss-Zusammenfassung im Chat');
+});
+
+test('Szenenwechsel ins Spiel: offene Anfrage still verworfen (Marker weg), Schlange geleert, laufendes Duell endet', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  for (const n of ['Anna', 'Bert', 'Cora', 'Dora', 'Emil']) c.chat(n, 'hi');
+  c.chat('Anna', '!kampf @Bert');
+  c.chat('Bert', '!ja');
+  assert.ok(c.svc.zustand().kampf);
+  c.vor(6_000);
+  c.chat('Cora', '!kampf @Dora');
+  c.leeren();
+  c.svc.szeneGewechselt('🎮 Fortnite');
+  assert.ok(c.svc.zustand().kampf, 'laufendes Duell darf zu Ende laufen');
+  c.lauf(80_000);
+  assert.equal(c.von('kampf-ende').length, 1);
+  assert.equal(c.von('herausforderung').length, 0, 'Schlange startet nichts im Spiel');
+  c.svc.szeneGewechselt('☕ Pause');
+  c.lauf(6_000);
+  assert.equal(c.von('herausforderung').length, 0, 'Schlange ist verworfen, nicht nur pausiert');
+
+  // Offene Anfrage beim Wechsel: still weg, Overlay bekommt das Ende.
+  c.vor(130_000);
+  c.chat('Cora', '!kampf @Emil');
+  assert.equal(c.von('herausforderung').length, 1);
+  c.leeren();
+  c.svc.szeneGewechselt('🎮 Fortnite');
+  assert.deepEqual(c.von('herausforderung-ende').map((e) => e.payload), [{ a: c.id('Cora'), b: c.id('Emil') }]);
+  c.lauf(REGELN.duell.annehmenMs + 1_000);
+  assert.equal(c.antworten.length, 0, 'kein „verfallen"-Text');
+  c.svc.szeneGewechselt('☕ Pause');
+  c.vor(6_000);
+  c.chat('Emil', '!ja');
+  assert.equal(c.von('kampf').length, 0);
+});
+
+test('herausforderung-ende nach !nein und nach Ablauf', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.chat('Bert', 'hi');
+  c.chat('Anna', '!kampf @Bert');
+  c.leeren();
+  c.chat('Bert', '!nein');
+  assert.deepEqual(c.von('herausforderung-ende').map((e) => e.payload), [{ a: c.id('Anna'), b: c.id('Bert') }]);
+  c.vor(6_000);
+  c.chat('Anna', '!kampf @Bert');
+  c.leeren();
+  c.lauf(REGELN.duell.annehmenMs + 500);
+  assert.deepEqual(c.von('herausforderung-ende').map((e) => e.payload), [{ a: c.id('Anna'), b: c.id('Bert') }]);
+});
+
+test('Sticker-Index rückt mit, wenn führende Leerzeichen abgeschnitten werden', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.leeren();
+  // "   hi Kappa": Kappa beginnt im Original bei 6, nach dem Kürzen bei 3.
+  c.chat('Anna', '   hi Kappa', { sticker: [{ id: 'twitch-25', bild: 'https://x/k.png', index: 6, animiert: false }] });
+  const sag = c.von('sag');
+  assert.equal(sag.length, 1);
+  assert.equal(sag[0]!.payload.text, 'hi Kappa');
+  assert.deepEqual(sag[0]!.payload.sticker, [{ bild: 'https://x/k.png', index: 3 }]);
+});
+
+test('!hut/!farbe mit unverändertem Wert schickt keinen neuen Stand', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.store.aendern(c.id('Anna'), (m) => { m.xp = xpFuerLevel(3); m.farbe = 'gruen'; });
+  c.leeren();
+  c.chat('Anna', '!hut kopftuch');
+  assert.equal(c.states.length, 1);
+  c.chat('Anna', '!hut kopftuch');
+  c.chat('Anna', '!farbe grün');
+  assert.equal(c.states.length, 1, 'gleicher Wert: kein Broadcast');
+  c.chat('Anna', '!farbe blau');
+  assert.equal(c.states.length, 2);
 });
 
 test('Wächter: keine Antwort enthält ein verbotenes Wort (eigenes Szenario + alle Tests davor)', (t) => {
