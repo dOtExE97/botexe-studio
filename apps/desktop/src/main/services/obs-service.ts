@@ -41,7 +41,8 @@ export class ObsService {
   /** Damit die Ablehnung nur EINMAL im Log steht, nicht jede Minute neu. */
   private abgelehntGemeldet = false;
   private readonly onStatus: (s: ObsStatus, detail?: string) => void;
-  /** Aktuelle Programm-Szene; null = unbekannt (nicht verbunden / noch nicht abgefragt). */
+  /** Zuletzt bekannte Programm-Szene; null = unbekannt (OBS aus oder noch nie verbunden/abgefragt).
+   *  Eine getrennte Verbindung behält die letzte Szene. */
   private szene: string | null = null;
   private readonly szenenHoerer = new Set<(name: string | null) => void>();
   /** Zählt Szenen-Ereignisse — eine langsame Abfrage darf ein neueres Ereignis nicht überschreiben. */
@@ -56,7 +57,9 @@ export class ObsService {
     });
     this.obs.on('ConnectionClosed', (err) => {
       if (this.status === 'connected') log.info('OBS', 'Verbindung getrennt');
-      this.szeneSetzen(null);
+      // Szene NICHT auf null setzen: ein kurzer Verbindungs-Wackler soll eine pausierte
+      // Crew nicht mitten im Spiel aufwecken. Es bleibt die zuletzt bekannte Szene;
+      // nach dem Wiederverbinden fragt connect() die aktuelle ab. null nur bei „OBS aus".
       // Hat OBS die Verbindung ausdrücklich abgelehnt, ist ein Versuch alle
       // 8 Sekunden sinnlos — er scheitert genauso, den Rest des Streams.
       // Das Ereignis liefert dafür einen OBSWebSocketError mit Code
@@ -108,7 +111,8 @@ export class ObsService {
   }
 
   /** Programm-Szene beobachten (Crew-Eidechsen). Meldet sofort den bekannten Stand,
-   *  danach jede Änderung; null = OBS nicht verbunden bzw. Szene unbekannt.
+   *  danach jede Änderung; null = OBS in den Einstellungen aus bzw. Szene noch nie bekannt.
+   *  Eine Trennung meldet nichts (die letzte Szene gilt weiter).
    *  Rückgabe: Abmelden. */
   onSzene(cb: (name: string | null) => void): () => void {
     this.szenenHoerer.add(cb);
@@ -135,7 +139,7 @@ export class ObsService {
       if (typeof name === 'string') this.szeneSetzen(name);
     } catch (err) {
       log.gedrosselt('obs:szene-abfrage', 60_000, 'warn', 'OBS',
-        'Die aktuelle OBS-Szene ließ sich nicht abfragen — sie gilt als unbekannt, bis OBS die Szene wechselt.',
+        'Die aktuelle OBS-Szene ließ sich nicht abfragen — es gilt die zuletzt bekannte (oder keine), bis OBS die Szene wechselt.',
         (err as Error).message);
     }
   }

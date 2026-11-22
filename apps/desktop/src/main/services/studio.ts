@@ -421,8 +421,8 @@ export class Studio {
     });
     this.crewWarAn = this.settings.peek().crew.enabled;
     this.crewSzenenWoerter = this.settings.peek().crew.szenenWoerter.join('\n');
-    // Meldet sofort den bekannten Stand (null = OBS aus/nicht verbunden → Crew immer aktiv),
-    // danach jeden Szenenwechsel und jede Trennung.
+    // Meldet sofort den bekannten Stand (null = OBS aus/noch nie verbunden → Crew immer aktiv),
+    // danach jeden Szenenwechsel. Eine Trennung behält die letzte Szene.
     this.obs.onSzene((name) => {
       this.obsSzene = name;
       this.crew.szeneGewechselt(name);

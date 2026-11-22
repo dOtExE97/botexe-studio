@@ -35,7 +35,7 @@ test('onSzene: meldet sofort den bekannten Stand (null), nach Verbindung die akt
   svc.dispose();
 });
 
-test('onSzene: Szenenwechsel kommen durch, Trennung meldet null, gleiche Werte nicht doppelt', async () => {
+test('onSzene: Szenenwechsel kommen durch, Trennung behält die letzte Szene, gleiche Werte nicht doppelt', async () => {
   const { svc, obs } = mitAttrappe();
   const gesehen: (string | null)[] = [];
   svc.onSzene((n) => gesehen.push(n));
@@ -45,7 +45,11 @@ test('onSzene: Szenenwechsel kommen durch, Trennung meldet null, gleiche Werte n
   obs.emit('CurrentProgramSceneChanged', { sceneName: 'Spiel', sceneUuid: 'x' });
   obs.emit('ConnectionClosed', undefined);
   obs.emit('ConnectionClosed', undefined);
-  assert.deepEqual(gesehen, [null, 'Pause', 'Spiel', null]);
+  // Ein Wackler in der Verbindung darf eine pausierte Crew nicht mitten im Spiel aufwecken.
+  assert.deepEqual(gesehen, [null, 'Pause', 'Spiel']);
+  const spaeter: (string | null)[] = [];
+  svc.onSzene((n) => spaeter.push(n));
+  assert.deepEqual(spaeter, ['Spiel'], 'neuer Hörer bekommt die zuletzt bekannte Szene');
   svc.dispose();
 });
 
