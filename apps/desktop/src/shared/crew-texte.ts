@@ -40,7 +40,12 @@ const gross = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** Statuszeile der App-Karte, z. B. „Aktiv in: Start/Pause/Ende – gerade: ☕ Pause". */
 export function crewStatusText(s: CrewStatus, szenenWoerter: string[]): string {
   if (!s.enabled) return 'Die Crew-Eidechsen sind ausgeschaltet – im Overlay bleibt das Deck leer.';
-  if (!s.obsVerbunden) return 'OBS nicht verbunden – Eidechsen laufen immer.';
+  if (!s.obsVerbunden) {
+    // Ohne je bekannte Szene (OBS aus/nie verbunden) laufen die Eidechsen immer; ObsService behält aber
+    // nach einem Abbruch die letzte Szene – dann gilt weiter deren Zustand.
+    if (s.szene === null) return 'OBS nicht verbunden – Eidechsen laufen immer.';
+    return `OBS getrennt – letzte Szene: ${s.szene} (${s.aktiv ? 'Eidechsen an Deck' : 'hier ruhen die Eidechsen'})`;
+  }
   if (s.szene === null) return 'OBS ist verbunden, die Szene ist noch unbekannt – Eidechsen laufen.';
   const eigene = szenenWoerter.map((w) => w.trim().toLowerCase()).filter((w) => w !== '');
   const standard = eigene.length === 0 || eigene.join('\n') === STANDARD_SZENEN_WOERTER.join('\n');

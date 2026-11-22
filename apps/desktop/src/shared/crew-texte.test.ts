@@ -21,6 +21,9 @@ test('crewStatusText: alle Fälle wie in der Karte beschrieben', () => {
   assert.equal(crewStatusText(basis, ['start', 'pause', 'ende']), 'Aktiv in: Start/Pause/Ende – gerade: ☕ Pause');
   assert.equal(crewStatusText({ ...basis, obsVerbunden: false, szene: null }, ['pause']), 'OBS nicht verbunden – Eidechsen laufen immer.');
   assert.match(crewStatusText({ ...basis, szene: null }, ['pause']), /unbekannt/);
+  // OBS getrennt, aber letzte Szene bekannt (ObsService behält sie): Status nennt Szene + Crew-Zustand
+  assert.equal(crewStatusText({ ...basis, obsVerbunden: false, aktiv: false, szene: '🎮 Fortnite' }, ['pause']), 'OBS getrennt – letzte Szene: 🎮 Fortnite (hier ruhen die Eidechsen)');
+  assert.equal(crewStatusText({ ...basis, obsVerbunden: false, aktiv: true, szene: '☕ Pause' }, ['pause']), 'OBS getrennt – letzte Szene: ☕ Pause (Eidechsen an Deck)');
   assert.match(crewStatusText({ ...basis, aktiv: false, szene: '🎮 Fortnite' }, ['pause']), /gerade: 🎮 Fortnite \(hier ruhen/);
   assert.match(crewStatusText({ ...basis, enabled: false }, ['pause']), /ausgeschaltet/);
   assert.equal(crewStatusText(basis, []), 'Aktiv in: Start/Gleich geht/Pause/Ende (Standard) – gerade: ☕ Pause');
@@ -38,6 +41,8 @@ test('Wächter: keine verbotenen Wörter in Crew-Texten und in CrewCard.tsx', ()
     crewStatusText(basis, ['start', 'gleich geht', 'pause', 'ende']),
     crewStatusText({ ...basis, enabled: false }, []),
     crewStatusText({ ...basis, obsVerbunden: false }, []),
+    crewStatusText({ ...basis, obsVerbunden: false, szene: null }, []),
+    crewStatusText({ ...basis, obsVerbunden: false, aktiv: false, szene: '🎮 Fortnite' }, []),
     crewStatusText({ ...basis, szene: null }, []),
     crewStatusText({ ...basis, aktiv: false }, []),
     readFileSync(join(SRC, 'renderer', 'components', 'CrewCard.tsx'), 'utf-8'),
