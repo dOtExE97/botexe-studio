@@ -39,6 +39,7 @@ export const CATEGORY_OF: Record<string, string> = {
   // die Liste jetzt vollständig.
   'slot-machine': 'spiele',
   'quiz-game': 'spiele', 'hangman-game': 'spiele', 'tic-tac-toe-game': 'spiele', 'connect-four-game': 'spiele', 'stream-boss': 'spiele',
+  'crew-eidechsen': 'spiele',
   'gift-menu': 'gifts', 'gift-jar': 'gifts', 'gift-counter': 'gifts', 'goal-bar': 'gifts', 'top-gift': 'gifts', 'top-streak': 'gifts', 'hype-train': 'gifts', 'goal-countdown': 'gifts',
   'gift-feed': 'listen', 'chat-box': 'listen', 'activity-feed': 'listen', leaderboard: 'listen', 'points-board': 'listen', 'top-rotator': 'listen', 'sport-ticker': 'listen',
   // Die beiden Uhren standen unter „Gifts & Ziele" — wer eine Uhr sucht, sucht

@@ -255,7 +255,7 @@ export const SIZE_ONLY_STYLE = new Set(['heart-rain']);
  *  bleiben. */
 export const NO_TEXTCOLOR = new Set([
   'action-screen', 'subathon', 'wheel', 'hangman-game', 'tic-tac-toe-game', 'connect-four-game',
-  'gift-jar', 'gift-counter',
+  'gift-jar', 'gift-counter', 'crew-eidechsen',
 ]);
 
 /** Felder der Goal-Bar — EINE Liste für beide Einträge (Goal-Bar und
@@ -349,6 +349,13 @@ export const WIDGET_TYPES: {
   {
     type: 'connect-four-game', label: '4 Gewinnt', desc: '2 Zuschauer aus dem Chat („!join", dann Spalte 1–7). 7×6-Raster, fallende Steine, Gewinn-Hervorhebung.',
     w: 420, h: 350, props: { accent: '#ffd23e' }, fields: [ACCENT_FIELD],
+  },
+  {
+    type: 'crew-eidechsen', label: 'Crew-Eidechsen', desc: 'Jeder Twitch-Zuschauer bekommt eine eigene Piraten-Eidechse, die in der Pause über dein Deck läuft, mitredet und sich duelliert. Was im Chat steht, erscheint als Sprechblase über ihrem Kopf — die Box ist das Deck, die Figuren stehen unten.',
+    w: 1260, h: 290, props: { groesse: 150 },
+    fields: [
+      { key: 'groesse', label: 'Größe der Eidechsen (px)', type: 'number', hint: '100–220. Bei vielen Zuschauern werden alle gemeinsam kleiner (bis 100 px), der Rest wartet unter Deck, bis er wieder schreibt.' },
+    ],
   },
   {
     type: 'stream-boss', label: 'Stream-Boss', desc: 'Gemeinsamer Boss mit HP-Leiste — Gifts fügen Schaden zu (nach Coins). Top-Schadensliste, Level-Aufstieg, Kill-Moment. Boss-Modus auf der Live-Seite an.',
