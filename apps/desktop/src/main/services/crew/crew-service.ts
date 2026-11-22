@@ -10,7 +10,7 @@ import { berechneDuell, type DuellErgebnis } from './crew-kampf';
 import { CrewBoss, type BossEreignis } from './crew-boss';
 import type { CrewStore, Matrose } from './crew-store';
 import {
-  REGELN, PERKS, FREISCHALTUNG, levelAusXp, titel, freigeschaltet, xpFuerNaechstes,
+  REGELN, CHAT_BOTS, PERKS, FREISCHALTUNG, levelAusXp, titel, freigeschaltet, xpFuerNaechstes,
   type Farbe, type Hut, type PerkId,
 } from './crew-regeln';
 import { STANDARD_SZENEN_WOERTER } from '../../../shared/crew-texte';
@@ -141,6 +141,10 @@ export class CrewService {
     if (e.type !== 'chat' || e.plattform !== 'twitch' || e.synthetic || !e.user) return;
     const u = e.user;
     if (!u.id || istPlatzhalterNutzer(u.id)) return;
+    if ([u.userId, u.nickname].some((n) => n && CHAT_BOTS.includes(n.toLowerCase()))) {
+      log.gedrosselt('crew:bot', 60_000, 'info', SCOPE, 'Chat-Bot ignoriert (keine Figur)');
+      return;
+    }
     const text = (e.text ?? '').trim();
     const sticker = e.sticker ?? [];
     const befehl = befehlLesen(text, this.cfg.befehle);

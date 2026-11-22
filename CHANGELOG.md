@@ -174,8 +174,9 @@ einfügen. Die ausführliche Anleitung steht in `docs/twitch.md`.
 Jeder, der in deinem Twitch-Chat schreibt, bekommt eine kleine Eidechse mit Hut
 auf dem Schiffsdeck — das neue Widget „Crew-Eidechsen“. Wer schreibt, dessen
 Figur zeigt eine Sprechblase mit dem Text. Bei sehr vielen Zuschauern werden die
-Figuren kleiner, der Rest bleibt „unter Deck“. Der Streamer selbst, Bots und
-Wiederholungen nach dem Neuladen bekommen keine Figur.
+Figuren kleiner, der Rest bleibt „unter Deck“. Der Streamer selbst, bekannte
+Chat-Bots (Nightbot, StreamElements, Moobot u. a.) und Test-Ereignisse bekommen
+keine Figur.
 
 - **Chat-Befehle** (Namen lassen sich in der App umbenennen, Groß/klein egal):
   `!crew` (eigene Figur), `!farbe`, `!hut`, `!perk`, `!stats`, `!kampf @name`

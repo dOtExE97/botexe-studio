@@ -82,6 +82,16 @@ test('TikTok, synthetic und Alex mit normalem Text werden ignoriert', (t) => {
   assert.equal(c.svc.zustand().figuren.length, 0);
 });
 
+test('Chat-Bot (Nightbot, Gross/klein, per Login) bekommt keine Figur und kein Event', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.leeren();
+  c.chat('Nightbot', 'Folgt uns auf Discord');
+  c.chat('Irgendwer', '!hut', {}, { userId: 'StreamElements' });
+  assert.equal(c.events.length, 0);
+  assert.equal(c.states.length, 0);
+  assert.equal(c.store.alle().length, 0);
+});
+
 test('Platzhalter-Nutzer bekommt keine Figur', (t) => {
   const c = aufbau(t, { szene: '☕ Pause' });
   c.leeren();
