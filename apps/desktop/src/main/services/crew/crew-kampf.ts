@@ -24,9 +24,6 @@ export interface DuellErgebnis {
   verlierer: string;
 }
 
-/** Sicherheitsdeckel: nach so vielen Schritten entscheidet der Lebensanteil. */
-const MAX_SCHRITTE = 60;
-
 interface Zustand {
   leben: Record<string, number>;
   sonnenbadGenutzt: Set<string>;
@@ -113,7 +110,7 @@ export function berechneDuell(a: Kaempfer, b: Kaempfer, zufall: () => number): D
     const sicherung = { leben: { ...z.leben }, genutzt: new Set(z.sonnenbadGenutzt) };
     const zugSchritte: KampfSchritt[] = [];
     const ko = zug(am, gegner, zugSchritte);
-    if (schritte.length + zugSchritte.length > MAX_SCHRITTE) {
+    if (schritte.length + zugSchritte.length > R.maxSchritte) {
       z.leben = sicherung.leben;
       z.sonnenbadGenutzt = sicherung.genutzt;
       break;
@@ -124,7 +121,7 @@ export function berechneDuell(a: Kaempfer, b: Kaempfer, zufall: () => number): D
       verlierer = gegner;
       break;
     }
-    if (schritte.length >= MAX_SCHRITTE) break;
+    if (schritte.length >= R.maxSchritte) break;
     [am, gegner] = [gegner, am];
   }
 

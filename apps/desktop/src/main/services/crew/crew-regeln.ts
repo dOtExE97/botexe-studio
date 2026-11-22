@@ -30,6 +30,7 @@ export const REGELN = {
     abklingMs: 120_000,
     annehmenMs: 30_000,
     schlangeMax: 3,
+    maxSchritte: 60,
   },
   boss: {
     dauerMs: 90_000,
