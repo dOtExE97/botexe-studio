@@ -39,6 +39,10 @@ export const REGELN = {
     angriffSperreMs: 3_000,
     schlagTaktMs: 6_000,
     koMs: 10_000,
+    /** Wahrscheinlichkeit, bei einem Boss-Schlag k.o. zu gehen. */
+    koAnteil: { kanonensalve: 0.25, flutwelle: 0.1, schwanzfeger: 0.2 },
+    salveZiele: 3,
+    fegerZiele: 2,
   },
   chat: {
     botAbstandMs: 5_000,
