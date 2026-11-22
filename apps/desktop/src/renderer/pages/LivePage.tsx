@@ -3,6 +3,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import GiveawayCard from '../components/GiveawayCard';
 import GamesCard from '../components/GamesCard';
+import CrewCard from '../components/CrewCard';
 import TriggerLogCard from '../components/TriggerLogCard';
 import { Radio, Gift, UserPlus, MessageSquare, Heart, Wifi, WifiOff, CircleDot, Square, Play, Star, Share2, RotateCcw, ChevronDown, ChevronUp, Trophy } from 'lucide-react';
 import SetupChecklist from '../components/SetupChecklist';
@@ -350,6 +351,9 @@ export default function LivePage({ studio }: { studio: ReturnType<typeof useStud
 
       {/* Chat-Spiele — Quiz/Hangman/TicTacToe/4-Gewinnt starten */}
       <GamesCard />
+
+      {/* Crew-Eidechsen (Twitch) — Figuren an Deck, Duelle, Kapitäns-Boss */}
+      <CrewCard />
 
       {/* Giveaway / Verlosung — Teilnehmer sammeln + Gewinner ziehen */}
       <GiveawayCard />
