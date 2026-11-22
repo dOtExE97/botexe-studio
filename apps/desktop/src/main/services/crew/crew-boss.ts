@@ -158,7 +158,8 @@ export class CrewBoss {
 
   private prozent(): number {
     if (this.leben <= 0 || this.lebenMax <= 0) return 0;
-    const p = Math.ceil((this.leben / this.lebenMax) * 100);
+    // Ganzzahlig (Produkt vor Division): keine Gleitkomma-Reste wie 11/20*100 = 55.00000000000001 → 56.
+    const p = Math.ceil((this.leben * 100) / this.lebenMax);
     // 100 % nur bei unversehrtem Boss.
     return this.leben < this.lebenMax ? Math.min(99, p) : p;
   }

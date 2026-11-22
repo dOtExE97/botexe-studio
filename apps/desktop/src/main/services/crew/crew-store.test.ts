@@ -69,6 +69,29 @@ test('kaputte Datei wird beiseitegelegt, Store startet leer', () => {
   s.dispose();
 });
 
+test('kaputte Datei, die sich nicht beiseitelegen laesst, wird nie ueberschrieben (nur Speicher)', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'crew.json');
+  fs.writeFileSync(file, '{kaputt');
+  const echt = fs.renameSync.bind(fs);
+  // Nur das Beiseitelegen von crew.json schlägt fehl; atomares Schreiben (tmp → crew.json) ginge.
+  const rename = mock.method(fs, 'renameSync', (von: fs.PathLike, nach: fs.PathLike) => {
+    if (String(von) === file) throw new Error('EBUSY');
+    echt(von, nach);
+  });
+  try {
+    const s = new CrewStore(dir, { now: () => 12345 });
+    assert.equal(s.alle().length, 0);
+    s.holenOderAnlegen('1', 'A', () => 0);
+    s.jetztSpeichern();
+    s.dispose();
+  } finally {
+    rename.mock.restore();
+  }
+  assert.equal(fs.readFileSync(file, 'utf-8'), '{kaputt');
+  assert.deepEqual(fs.readdirSync(dir), ['crew.json']);
+});
+
 test('unbekannte schemaVersion wird nie ueberschrieben, Store arbeitet im Speicher', () => {
   const dir = tmp();
   const file = path.join(dir, 'crew.json');

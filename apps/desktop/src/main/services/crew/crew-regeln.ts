@@ -102,10 +102,10 @@ export const FREISCHALTUNG: { hut: Record<Hut, number>; farbe: Record<Farbe, num
   farbe: { gruen: 1, blau: 1, rosa: 1, gold: 10, lila: 15 },
 };
 
-/** Wörter, die in sichtbaren Texten nie vorkommen dürfen ("los" nur als ganzes Wort prüfen). */
 /** Bekannte Chat-Bots (klein geschrieben): bekommen nie eine Figur. Oberhalb von neuer-pirat.js' Liste. */
 export const CHAT_BOTS = ['streamelements', 'nightbot', 'moobot', 'fossabot', 'streamlabs', 'wizebot', 'botrixoficial', 'sery_bot', 'soundalerts'];
 
+/** Wörter, die in sichtbaren Texten nie vorkommen dürfen ("los" nur als ganzes Wort prüfen). */
 export const VERBOTENE_WOERTER = [
   'gewinn',
   'chance',

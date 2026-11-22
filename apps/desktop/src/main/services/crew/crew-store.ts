@@ -62,7 +62,15 @@ export class CrewStore {
     } catch (err) {
       // Kaputte Datei nicht mit leerem Stand überschreiben, sondern beiseitelegen.
       const beiseite = `${this.file}.kaputt-${this.now()}`;
-      try { fs.renameSync(this.file, beiseite); } catch { /* dann eben nicht */ }
+      try {
+        fs.renameSync(this.file, beiseite);
+      } catch (renameErr) {
+        // Beiseitelegen ging nicht: dann darf die Datei auch nie überschrieben werden.
+        this.nurSpeicher = true;
+        log.error('Crew', `crew.json nicht lesbar (${(err as Error).message}) und nicht beiseitezulegen `
+          + `(${(renameErr as Error).message}) — Crew läuft nur im Speicher, die Datei bleibt unverändert.`);
+        return;
+      }
       log.error('Crew', `crew.json nicht lesbar (${(err as Error).message}) — Crew startet leer. `
         + `Die alte Datei liegt als ${path.basename(beiseite)} daneben.`);
       return;
