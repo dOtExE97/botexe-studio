@@ -54,7 +54,7 @@ test('Angriff liefert Treffer; zweiter derselben Person innerhalb der Sperre lie
   assert.equal(boss.angriff(spieler('a')).length, 1);
 });
 
-test('neuer Teilnehmer erhoeht das Leben um 120, Prozentanzeige steigt nie', () => {
+test('neuer Teilnehmer erhoeht das Leben, Prozentanzeige steigt nie', () => {
   const { boss, uhr } = aufbau();
   boss.start();
   const prozente: number[] = [];
@@ -68,9 +68,34 @@ test('neuer Teilnehmer erhoeht das Leben um 120, Prozentanzeige steigt nie', () 
   for (let i = 1; i < prozente.length; i++) {
     assert.ok(prozente[i]! <= prozente[i - 1]!, `${prozente.join(',')}`);
   }
-  // 250 + 4*120 = 730 Leben, 4 Treffer a 13 => 678 / 730 = 92.9 %
-  assert.equal(boss.zustand()!.lebenProzent, Math.round(((730 - 52) / 730) * 100));
-  assert.deepEqual(boss.zustand()!.teilnehmer, ['a', 'b', 'c', 'd']);
+});
+
+test('Beitritt eines Neuen bei angeschlagenem Boss laesst die Prozentanzeige gleich', () => {
+  const { boss, uhr } = aufbau();
+  boss.start();
+  // a schlaegt 10x (mit Pausen), Boss ist deutlich angeschlagen
+  for (let i = 0; i < 10; i++) {
+    boss.angriff(spieler('a'));
+    uhr.vor(REGELN.boss.angriffSperreMs);
+  }
+  const vorher = boss.zustand()!.lebenProzent;
+  assert.ok(vorher < 100 && vorher > 0);
+  // b tritt bei; sein eigener Treffer wird nicht mitgezaehlt: nur Beitritt pruefen
+  const e = boss.angriff(spieler('b'))[0] as Extract<BossEreignis, { art: 'treffer' }>;
+  // Treffer von b (13 von ~370) nachrechnen: Beitritt allein darf nicht erhoehen
+  const nachher = e.lebenProzent;
+  assert.ok(nachher <= vorher, `vorher ${vorher}, nachher ${nachher}`);
+  // b's Treffer (13 von 370 = 3,5 %) erklaert den ganzen Rueckgang; ein Beitritts-Sprung nach oben wuerde ihn schlucken
+  assert.ok(vorher - nachher >= 2, `Beitritt hat die Anzeige angehoben: ${vorher} -> ${nachher}`);
+  assert.ok(vorher - nachher <= 5, `Sprung zu gross: ${vorher} -> ${nachher}`);
+});
+
+test('Prozent: 0 nur bei Niederlage, 100 nur unversehrt', () => {
+  const { boss } = aufbau();
+  boss.start();
+  assert.equal(boss.zustand()!.lebenProzent, 100);
+  const e = boss.angriff(spieler('a'))[0] as Extract<BossEreignis, { art: 'treffer' }>;
+  assert.ok(e.lebenProzent < 100 && e.lebenProzent > 0);
 });
 
 test('Krit verdoppelt, Peitsche schlaegt ein zweites Mal mit perk-Markierung', () => {

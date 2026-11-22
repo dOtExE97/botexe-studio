@@ -91,8 +91,12 @@ export class CrewBoss {
     let eintrag = bisher;
     if (!eintrag) {
       // Neuer Teilnehmer: Leben wächst mit, damit die Prozentanzeige nie springt.
+      // Restleben wird proportional mitskaliert (abgerundet, nie höher als vorher).
+      const lebenMaxAlt = this.lebenMax;
       this.lebenMax += REGELN.boss.lebenProTeilnehmer;
-      this.leben += REGELN.boss.lebenProTeilnehmer;
+      if (this.leben > 0) {
+        this.leben = Math.max(1, Math.floor((this.leben * this.lebenMax) / lebenMaxAlt));
+      }
       eintrag = { schaden: 0, letzterAngriffUm: jetzt, zuletzt: 0 };
       this.teilnehmer.set(t.id, eintrag);
     }
@@ -153,7 +157,10 @@ export class CrewBoss {
   }
 
   private prozent(): number {
-    return this.lebenMax > 0 ? Math.round((this.leben / this.lebenMax) * 100) : 0;
+    if (this.leben <= 0 || this.lebenMax <= 0) return 0;
+    const p = Math.ceil((this.leben / this.lebenMax) * 100);
+    // 100 % nur bei unversehrtem Boss.
+    return this.leben < this.lebenMax ? Math.min(99, p) : p;
   }
 
   private treffer(von: string, eintrag: Teilnehmer, perk?: PerkId): BossEreignis {
