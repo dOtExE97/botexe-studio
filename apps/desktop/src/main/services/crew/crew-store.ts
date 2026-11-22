@@ -12,6 +12,8 @@ export const CREW_SCHEMA_VERSION = 1;
 export interface Matrose {
   id: string;
   nickname: string;
+  /** Twitch-Login (für @-Erwähnungen per Autovervollständigung); fehlt in alten Dateien. */
+  login?: string;
   farbe: Farbe;
   hut: Hut;
   xp: number;

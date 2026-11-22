@@ -49,8 +49,12 @@ export const REGELN = {
     gleicheAblehnungMs: 60_000,
     deckVerlassenMs: 900_000,
     textMax: 120,
+    /** Wichtige Antworten (Anfrage, Perk-Angebot, Boss-Ende), die auf die 5-s-Lücke warten. */
+    wichtigeSchlangeMax: 3,
   },
   perkLevel: [5, 10, 15, 20, 25],
+  /** So viele Perks stehen bei einem Perk-Level zur Wahl. */
+  perkAuswahl: 3,
 } as const;
 
 export interface PerkInfo {

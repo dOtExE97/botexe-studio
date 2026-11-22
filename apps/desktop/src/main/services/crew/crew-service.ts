@@ -63,8 +63,6 @@ const SCOPE = 'Crew';
 /** Abspielzeit je Kampfschritt im Overlay + Nachlauf (Animations-Takt, keine Balance). */
 const SCHRITT_MS = 1100;
 const NACHLAUF_MS = 3000;
-/** So viele Perks stehen bei einem Perk-Level zur Wahl. */
-const PERK_AUSWAHL = 3;
 const TEST_PREFIX = 'test:';
 const PAUSE_TEXT = "⚓ Kämpfe gibt's in der Pause!";
 const graphemes = new Intl.Segmenter('de', { granularity: 'grapheme' });
@@ -72,6 +70,10 @@ const istEmoji = (g: string) => /\p{Extended_Pictographic}/u.test(g);
 
 const istTest = (id: string) => id.startsWith(TEST_PREFIX);
 const anzeige = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Sichtbare Farbnamen; eingegeben werden darf beides („grün" wie „gruen"). */
+const FARBE_NAME: Record<Farbe, string> = { gruen: 'grün', blau: 'blau', gold: 'gold', rosa: 'rosa', lila: 'lila' };
+/** Erstes Wort eines Arguments, ohne @ vorn und Satzzeichen hinten. */
+const erstesWort = (arg: string) => (arg.trim().split(/\s+/)[0] ?? '').replace(/^@/, '').replace(/[,.!?:;]+$/u, '');
 const normal = (s: string) =>
   s.trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 /** Gesamt-XP, mit denen man genau `level` erreicht. */
@@ -100,7 +102,9 @@ export class CrewService {
   private kampf: (Paarung & { ergebnis: DuellErgebnis; endeUm: number }) | null = null;
   private schlange: Paarung[] = [];
   private bossVorgemerkt = false;
-  private alex: { id?: string; name?: string } = {};
+  private alex: { id?: string; namen: string[] } = { namen: [] };
+  /** Wichtige Antworten, die auf die 5-s-Lücke warten (FIFO, gesendet aus tick()). */
+  private wichtige: string[] = [];
   /** Test-Crew: nur im Speicher, nie in crew.json. */
   private testMatrosen = new Map<string, Matrose>();
   private testSkript: { um: number; f: () => void }[] = [];
@@ -127,7 +131,7 @@ export class CrewService {
     const sticker = e.sticker ?? [];
     const befehl = befehlLesen(text, this.cfg.befehle);
     if (u.isBroadcaster) {
-      this.alex = { id: u.id, name: u.nickname };
+      this.alex = { id: u.id, namen: [u.nickname, u.userId].filter((n): n is string => !!n).map((n) => n.toLowerCase()) };
       if (befehl?.befehl === 'boss') this.bossBefehl(u);
       return;
     }
@@ -137,7 +141,10 @@ export class CrewService {
     }
     const jetzt = this.now();
     const { m } = this.store.holenOderAnlegen(u.id, u.nickname, this.zufall);
-    this.store.aendern(m.id, (x) => { x.zuletztGesehen = jetzt; });
+    this.store.aendern(m.id, (x) => {
+      x.zuletztGesehen = jetzt;
+      if (u.userId && x.login !== u.userId) x.login = u.userId;
+    });
     const warDa = this.deck.has(m.id);
     this.deck.set(m.id, jetzt);
     if (!warDa) this.sendeZustand();
@@ -259,6 +266,9 @@ export class CrewService {
   tick(): void {
     if (!this.cfg.enabled) return;
     const jetzt = this.now();
+    if (this.wichtige.length && jetzt - this.letzteAntwortUm >= REGELN.chat.botAbstandMs) {
+      this.senden(this.wichtige.shift() as string);
+    }
     while (this.testSkript.length && (this.testSkript[0]?.um ?? Infinity) <= jetzt) this.testSkript.shift()?.f();
 
     if (jetzt >= this.naechsteDabeiUm) {
@@ -297,6 +307,7 @@ export class CrewService {
     this.offen = null;
     this.kampf = null;
     this.schlange = [];
+    this.wichtige = [];
     this.bossVorgemerkt = false;
     this.testSkript = [];
     this.testMatrosen.clear();
@@ -333,9 +344,9 @@ export class CrewService {
 
   private kampfBefehl(m: Matrose, arg: string): void {
     const A = `@${m.nickname}`;
-    const name = arg.replace(/[,.!?:;]+$/u, '');
+    const name = erstesWort(arg);
     if (!name) return this.ablehnen(m.id, 'kampf-ohne-name', `🤔 ${A}, gegen wen? !${this.cfg.befehle.kampf} @name`);
-    if (this.alex.name && name.toLowerCase() === this.alex.name.toLowerCase()) {
+    if (this.alex.namen.includes(name.toLowerCase())) {
       return this.ablehnen(m.id, 'kampf-alex', `😈 ${A}, Käpt'n ExE kämpft nur im Boss-Kampf!`);
     }
     const b = this.figurNachName(name);
@@ -405,15 +416,16 @@ export class CrewService {
     const A = `@${m.nickname}`;
     const level = levelAusXp(m.xp).level;
     const frei = freigeschaltet(level);
-    const liste = (art === 'hut' ? frei.huete : frei.farben).join(', ');
+    const liste = (art === 'hut' ? frei.huete : frei.farben.map((f) => FARBE_NAME[f])).join(', ');
     const tabelle: Record<string, number> = FREISCHALTUNG[art];
     if (!arg) {
       return this.ablehnen(m.id, `${art}-liste`, art === 'hut' ? `🎩 ${A}, deine Hüte: ${liste}` : `🎨 ${A}, deine Farben: ${liste}`);
     }
-    const wert = normal(arg);
+    const eingabe = erstesWort(arg);
+    const wert = normal(eingabe);
     const ab = Object.prototype.hasOwnProperty.call(tabelle, wert) ? tabelle[wert] : undefined;
-    if (ab === undefined) return this.ablehnen(m.id, `${art}-unbekannt`, `🤔 ${A}, „${arg}" kenne ich nicht. Zur Wahl: ${liste}`);
-    if (ab > level) return this.ablehnen(m.id, `${art}-gesperrt`, `🔒 ${A}: ${anzeige(wert)} gibt's ab Level ${ab}`);
+    if (ab === undefined) return this.ablehnen(m.id, `${art}-unbekannt`, `🤔 ${A}, „${eingabe}" kenne ich nicht. Zur Wahl: ${liste}`);
+    if (ab > level) return this.ablehnen(m.id, `${art}-gesperrt`, `🔒 ${A}: ${anzeige(art === 'farbe' ? FARBE_NAME[wert as Farbe] : wert)} gibt's ab Level ${ab}`);
     this.aendern(m.id, (x) => {
       if (art === 'hut') x.hut = wert as Hut;
       else x.farbe = wert as Farbe;
@@ -456,7 +468,7 @@ export class CrewService {
     this.event('herausforderung', { a, b, bisUm });
     const { ja, nein } = this.cfg.befehle;
     this.antworte(`⚔️ @${this.name(b)}, @${this.name(a)} fordert dich heraus! !${ja} oder !${nein} `
-      + `(${Math.round(REGELN.duell.annehmenMs / 1000)} s)`, [a, b]);
+      + `(${Math.round(REGELN.duell.annehmenMs / 1000)} s)`, [a, b], true);
   }
 
   private kampfStarten(a: string, b: string): void {
@@ -566,7 +578,7 @@ export class CrewService {
     const meister = e.meisterSchaden ? `, meister Schaden: @${this.name(e.meisterSchaden.id)}` : '';
     this.antworte(e.besiegt
       ? `🏴‍☠️ Käpt'n ExE ist besiegt! ${n} ${n === 1 ? 'Pirat' : 'Piraten'}${meister}`
-      : "😈 Käpt'n ExE lacht – nächstes Mal, Landratten!");
+      : "😈 Käpt'n ExE lacht – nächstes Mal, Landratten!", [], true);
     this.sendeZustand();
     this.naechster();
   }
@@ -587,13 +599,13 @@ export class CrewService {
     const neuIn = (ab: number) => ab > alt && ab <= neu;
     const neueSachen = [
       ...(Object.keys(FREISCHALTUNG.hut) as Hut[]).filter((h) => neuIn(FREISCHALTUNG.hut[h])),
-      ...(Object.keys(FREISCHALTUNG.farbe) as Farbe[]).filter((f) => neuIn(FREISCHALTUNG.farbe[f])),
+      ...(Object.keys(FREISCHALTUNG.farbe) as Farbe[]).filter((f) => neuIn(FREISCHALTUNG.farbe[f])).map((f) => FARBE_NAME[f]),
     ].map(anzeige);
     const angebot = m.perkAngebot?.length ? undefined : this.perkAngebotFaellig(m, neu);
     log.info(SCOPE, `${m.nickname} steigt auf Level ${neu}`);
     this.event('levelup', { id: m.id, level: neu, titel: titel(neu), ...(angebot ? { perkAngebot: angebot } : {}), neueSachen });
     if (angebot) {
-      this.antworte(`✨ @${m.nickname} ist jetzt Level ${neu} (${titel(neu)})! Wähle deinen Perk: ${this.perkListe(angebot)}`, [m.id]);
+      this.antworte(`✨ @${m.nickname} ist jetzt Level ${neu} (${titel(neu)})! Wähle deinen Perk: ${this.perkListe(angebot)}`, [m.id], true);
     }
     this.sendeZustand();
   }
@@ -607,7 +619,7 @@ export class CrewService {
       const j = Math.floor(this.zufall() * (i + 1));
       [pool[i], pool[j]] = [pool[j] as PerkId, pool[i] as PerkId];
     }
-    const angebot = pool.slice(0, PERK_AUSWAHL);
+    const angebot = pool.slice(0, REGELN.perkAuswahl);
     if (!angebot.length) return undefined;
     this.aendern(m.id, (x) => { x.perkAngebot = angebot; });
     return angebot;
@@ -651,13 +663,20 @@ export class CrewService {
 
   private testHerausforderung(): void {
     const [a, b] = [`${TEST_PREFIX}1`, `${TEST_PREFIX}2`];
-    if (this.slotBelegt() || !this.testMatrosen.has(a) || !this.testMatrosen.has(b)) {
+    if (!this.testMatrosen.has(a) || !this.testMatrosen.has(b)) {
+      log.info(SCOPE, 'Test-Duell übersprungen – Test-Figuren nicht mehr da');
+      return;
+    }
+    if (this.slotBelegt()) {
       log.info(SCOPE, 'Test-Duell übersprungen – es läuft schon ein Kampf');
       return;
     }
     // Ohne echte Anfrage (kein !ja nötig, keine Chat-Antwort): Ansage, kurz danach Kampf.
     this.event('herausforderung', { a, b, bisUm: this.now() + 2_000 });
-    this.testSkript.unshift({ um: this.now() + 2_000, f: () => { if (!this.slotBelegt()) this.kampfStarten(a, b); } });
+    this.testSkript.unshift({ um: this.now() + 2_000, f: () => {
+      if (!this.slotBelegt()) return this.kampfStarten(a, b);
+      log.gedrosselt('crew:testduell-belegt', 60_000, 'info', SCOPE, 'Test-Duell verworfen – inzwischen läuft ein anderer Kampf');
+    } });
     this.testSkript.sort((x, y) => x.um - y.um);
   }
 
@@ -700,7 +719,7 @@ export class CrewService {
     for (const [id, zuletzt] of this.deck) {
       if (jetzt - zuletzt >= REGELN.chat.deckVerlassenMs) continue;
       const m = this.matrose(id);
-      if (m && m.nickname.toLowerCase() === gesucht) return m;
+      if (m && (m.nickname.toLowerCase() === gesucht || m.login?.toLowerCase() === gesucht)) return m;
     }
     return undefined;
   }
@@ -725,16 +744,30 @@ export class CrewService {
     if (this.antworte(text, [userId])) this.ablehnungZuletzt.set(key, this.now());
   }
 
-  /** Chat-Antwort, höchstens 1 je 5 s. Nichts für die Test-Crew. */
-  private antworte(text: string, betrifft: string[] = []): boolean {
+  /** Chat-Antwort, höchstens 1 je 5 s. Nichts für die Test-Crew.
+   *  `wichtig` (Anfrage, Perk-Angebot, Boss-Ende) wartet in einer kleinen Schlange auf die
+   *  nächste Lücke; alles andere wird in der Sperrzeit verworfen. */
+  private antworte(text: string, betrifft: string[] = [], wichtig = false): boolean {
     if (betrifft.some(istTest)) return false;
-    const jetzt = this.now();
-    if (jetzt - this.letzteAntwortUm < REGELN.chat.botAbstandMs) {
+    const frei = this.now() - this.letzteAntwortUm >= REGELN.chat.botAbstandMs && this.wichtige.length === 0;
+    if (frei) {
+      this.senden(text);
+      return true;
+    }
+    if (!wichtig) {
       log.gedrosselt('crew:antwort-gedrosselt', 30_000, 'info', SCOPE, `Chat-Antwort verworfen (max. 1 je 5 s): ${text}`);
       return false;
     }
-    this.letzteAntwortUm = jetzt;
-    this.deps.antworten(text);
+    this.wichtige.push(text);
+    if (this.wichtige.length > REGELN.chat.wichtigeSchlangeMax) {
+      const alt = this.wichtige.shift();
+      log.gedrosselt('crew:wichtige-voll', 30_000, 'warn', SCOPE, `Antwort-Schlange voll – älteste verworfen: ${alt ?? ''}`);
+    }
     return true;
+  }
+
+  private senden(text: string): void {
+    this.letzteAntwortUm = this.now();
+    this.deps.antworten(text);
   }
 }

@@ -24,6 +24,7 @@ function aufbau(t: TestContext, opts: { zufall?: number; szene?: string | null }
   const events: Ev[] = [];
   const states: CrewZustand[] = [];
   const antworten: string[] = [];
+  const antwortZeiten: number[] = [];
   const cfg = structuredClone(DEFAULT_CREW_CONFIG);
   const svc = new CrewService({
     store,
@@ -31,7 +32,7 @@ function aufbau(t: TestContext, opts: { zufall?: number; szene?: string | null }
       if (m.kind === 'game-event') events.push({ event: m.event, payload: m.payload });
       else states.push(m.state);
     },
-    antworten: (s) => { antworten.push(s); alleAntworten.push(s); },
+    antworten: (s) => { antworten.push(s); antwortZeiten.push(jetzt); alleAntworten.push(s); },
     getConfig: () => cfg,
     now: () => jetzt,
     zufall: () => opts.zufall ?? 0.5,
@@ -58,7 +59,7 @@ function aufbau(t: TestContext, opts: { zufall?: number; szene?: string | null }
   const arten = () => events.map((e) => e.event);
   const von = (art: string) => events.filter((e) => e.event === art);
   const leeren = () => { events.length = 0; antworten.length = 0; states.length = 0; };
-  return { svc, store, cfg, events, states, antworten, chat, vor, lauf, arten, von, leeren, id, jetzt: () => jetzt };
+  return { svc, store, cfg, events, states, antworten, antwortZeiten, chat, vor, lauf, arten, von, leeren, id, jetzt: () => jetzt };
 }
 
 /** XP-Summe, um genau `level` zu erreichen. */
@@ -436,9 +437,126 @@ test('testCrew in Fortnite-Szene tut nichts', (t) => {
   assert.equal(c.svc.zustand().figuren.length, 0);
 });
 
-test('Wächter: keine Antwort enthält ein verbotenes Wort', () => {
-  assert.ok(alleAntworten.length > 10, 'Wächter hat etwas zu prüfen');
-  for (const a of alleAntworten) {
+test('Nachtext hinter dem Namen: !kampf @Bert komm her, !hut kopftuch bitte', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Bert', 'hi');
+  c.chat('Anna', 'hi');
+  c.store.aendern(c.id('Anna'), (m) => { m.xp = xpFuerLevel(3); });
+  c.leeren();
+  c.chat('Anna', '!kampf @Bert, komm her!');
+  assert.equal(c.von('herausforderung').length, 1);
+  assert.equal(c.von('herausforderung')[0]!.payload.b, c.id('Bert'));
+  c.vor(6_000);
+  c.chat('Anna', '!hut kopftuch bitte');
+  assert.equal(c.store.holen(c.id('Anna'))!.hut, 'kopftuch');
+});
+
+test('@-Erwähnung per Twitch-Login (Autovervollständigung) trifft die Figur', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Bärbel', 'hi', {}, { userId: 'baerbel_42' });
+  assert.equal(c.store.holen(c.id('Bärbel'))!.login, 'baerbel_42');
+  c.chat('Anna', '@BAERBEL_42 na du');
+  assert.equal(c.von('sag').at(-1)!.payload.an, c.id('Bärbel'));
+  c.chat('Anna', '!kampf @baerbel_42');
+  assert.equal(c.von('herausforderung').length, 1);
+});
+
+test('Alex auch per Login abgelehnt', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('DotExe', 'hi', {}, { isBroadcaster: true, isMod: true, userId: 'dotexe_97' });
+  c.chat('Anna', '!kampf @dotexe_97');
+  assert.equal(c.von('herausforderung').length, 0);
+  assert.ok(c.antworten.at(-1)!.includes('Boss'));
+});
+
+test('Farben mit deutschen Namen, Eingabe „grün" und „gruen"', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.leeren();
+  c.chat('Anna', '!farbe');
+  assert.ok(c.antworten[0]!.includes('grün'));
+  assert.ok(!c.antworten[0]!.includes('gruen'));
+  c.chat('Anna', '!farbe grün');
+  assert.equal(c.store.holen(c.id('Anna'))!.farbe, 'gruen');
+  c.chat('Anna', '!farbe rosa');
+  c.chat('Anna', '!farbe gruen');
+  assert.equal(c.store.holen(c.id('Anna'))!.farbe, 'gruen');
+  c.vor(6_000);
+  c.chat('Anna', '!farbe gold');
+  assert.ok(c.antworten.at(-1)!.includes('Gold gibt'));
+});
+
+test('wichtige Antworten im selben Tick (Perk-Angebot + Anfrage) kommen beide, 5 s versetzt', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  for (const n of ['Anna', 'Bert', 'Cora', 'Dora']) c.chat(n, 'hi');
+  // Bert steigt durch jede Duell-XP auf Level 5 → Perk-Angebot genau beim Kampfende.
+  c.store.aendern(c.id('Bert'), (m) => { m.xp = xpFuerLevel(5) - 1; });
+  c.chat('Anna', '!kampf @Bert');
+  c.vor(1_000);
+  c.chat('Bert', '!ja');
+  c.vor(6_000);
+  c.chat('Cora', '!kampf @Dora');
+  assert.ok(c.antworten.at(-1)!.includes('Platz 1'));
+  c.leeren();
+  c.antwortZeiten.length = 0;
+  c.lauf(60_000);
+  const perk = c.antworten.findIndex((a) => a.includes('Wähle deinen Perk'));
+  const anfrage = c.antworten.findIndex((a) => a.includes('@Dora, @Cora fordert dich heraus'));
+  assert.ok(perk >= 0, 'Perk-Angebot angekommen');
+  assert.ok(anfrage > perk, 'Anfrage danach angekommen');
+  assert.ok(c.antwortZeiten[anfrage]! - c.antwortZeiten[perk]! >= REGELN.chat.botAbstandMs);
+});
+
+test('Antwort-Schlange: höchstens 3 wichtige warten, älteste fallen raus, Takt 5 s', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  const namen = ['Anna', 'Bert', 'Cora', 'Dora', 'Emil'];
+  for (const n of namen) {
+    c.chat(n, 'hi');
+    c.store.aendern(c.id(n), (m) => { m.xp = xpFuerLevel(5) - 1; });
+  }
+  c.vor(6_000);
+  c.leeren();
+  // 5 Perk-Angebote im selben Augenblick → 1 sofort, 3 warten, das älteste Wartende fällt raus.
+  for (const n of namen) c.svc.spielSieg(c.id(n));
+  c.lauf(30_000);
+  assert.equal(c.antworten.length, 4);
+  assert.ok(c.antworten[0]!.includes('@Anna'));
+  assert.ok(!c.antworten.some((a) => a.includes('@Bert')), 'ältestes Wartendes verworfen');
+  for (let i = 1; i < c.antwortZeiten.length; i++) {
+    assert.ok(c.antwortZeiten[i]! - c.antwortZeiten[i - 1]! >= REGELN.chat.botAbstandMs);
+  }
+});
+
+test('Wächter: keine Antwort enthält ein verbotenes Wort (eigenes Szenario + alle Tests davor)', (t) => {
+  const c = aufbau(t, { szene: '🎮 Fortnite' });
+  const schritt = (nick: string, text: string) => { c.chat(nick, text); c.lauf(6_000); };
+  schritt('Anna', '!kampf @Bert');
+  c.svc.szeneGewechselt('☕ Pause');
+  for (const n of ['Bert', 'Cora', 'Dora']) c.chat(n, 'hi');
+  c.chat('dotexe_97', 'hi', {}, { isBroadcaster: true, isMod: true });
+  c.lauf(6_000);
+  for (const text of ['!kampf', '!kampf @Anna', '!kampf @Niemand', '!kampf @dotexe_97', '!ja', '!nein',
+    '!hut', '!farbe', '!hut krone', '!farbe gold', '!hut zylinder', '!stats', '!perk']) schritt('Anna', text);
+  schritt('Anna', '!kampf @Bert');
+  schritt('Cora', '!kampf @Dora');
+  schritt('Bert', '!nein');
+  c.lauf(REGELN.duell.annehmenMs + 1_000);
+  // Boss besiegen: alle 3 s ein Angriff.
+  assert.deepEqual(c.svc.bossStarten('app'), { ok: true });
+  for (let i = 0; i < 40 && c.svc.zustand().boss; i++) { c.chat('Cora', 'hau drauf'); c.lauf(3_000); }
+  c.lauf(6_000);
+  // Boss lacht.
+  c.svc.bossStarten('app');
+  c.lauf(REGELN.boss.dauerMs + 6_000);
+  c.store.aendern(c.id('Anna'), (m) => { m.xp = xpFuerLevel(5) - 1; });
+  c.vor(61_000);
+  schritt('Anna', 'level!');
+  schritt('Anna', '!perk 1');
+
+  assert.ok(c.antworten.some((a) => a.includes('besiegt')), 'Boss-Sieg-Text geprüft');
+  assert.ok(c.antworten.some((a) => a.includes('Landratten')), 'Boss-lacht-Text geprüft');
+  assert.ok(c.antworten.length >= 20, `Wächter hat genug zu prüfen (${c.antworten.length})`);
+  for (const a of [...c.antworten, ...alleAntworten]) {
     const klein = a.toLowerCase();
     for (const w of VERBOTENE_WOERTER) {
       const treffer = w === 'los'
