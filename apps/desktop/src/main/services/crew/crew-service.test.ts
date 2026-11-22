@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { StudioEvent } from '@botexe/trigger-engine';
 import { CrewStore } from './crew-store';
-import { CrewService, DEFAULT_CREW_CONFIG, type CrewZustand } from './crew-service';
+import { CrewService, DEFAULT_CREW_CONFIG, crewAbgeschirmt, type CrewZustand } from './crew-service';
 import { REGELN, VERBOTENE_WOERTER, xpFuerNaechstes } from './crew-regeln';
 import type { DuellErgebnis } from './crew-kampf';
 import type { BossEreignis } from './crew-boss';
@@ -420,7 +420,8 @@ test('gleiche Ablehnung je Person nur 1x pro Minute', (t) => {
 test('testCrew: 5 Fake-Figuren, Beispiel-Chat und Testduell, ohne crew.json', (t) => {
   const c = aufbau(t, { szene: '☕ Pause' });
   c.leeren();
-  c.svc.testCrew();
+  assert.deepEqual(c.svc.testCrew(), { ok: true });
+  assert.deepEqual(c.svc.testCrew(), { ok: false, grund: 'test-laeuft' }, 'zweiter Klick: läuft schon');
   assert.equal(c.svc.zustand().figuren.filter((f) => f.id.startsWith('test:')).length, 5);
   c.lauf(25_000);
   assert.ok(c.von('sag').length >= 5);
@@ -433,8 +434,18 @@ test('testCrew: 5 Fake-Figuren, Beispiel-Chat und Testduell, ohne crew.json', (t
 
 test('testCrew in Fortnite-Szene tut nichts', (t) => {
   const c = aufbau(t, { szene: '🎮 Fortnite' });
-  c.svc.testCrew();
+  assert.deepEqual(c.svc.testCrew(), { ok: false, grund: 'nicht-aktiv' });
   assert.equal(c.svc.zustand().figuren.length, 0);
+  c.cfg.enabled = false;
+  assert.deepEqual(c.svc.testCrew(), { ok: false, grund: 'aus' });
+});
+
+test('crewAbgeschirmt: ein Fehler in der Crew stoppt den Aufrufer nicht', () => {
+  const reihenfolge: string[] = [];
+  crewAbgeschirmt('Chat', () => { throw new Error('kaputt'); });
+  reihenfolge.push('befehl');
+  crewAbgeschirmt('Chat', () => { reihenfolge.push('crew'); });
+  assert.deepEqual(reihenfolge, ['befehl', 'crew']);
 });
 
 test('Nachtext hinter dem Namen: !kampf @Bert komm her, !hut kopftuch bitte', (t) => {

@@ -151,7 +151,7 @@ const api = {
   bossState: () => ipcRenderer.invoke(IPC.BOSS_STATE),
   // Crew-Eidechsen (Twitch)
   crewBossStart: (): Promise<{ ok: boolean; grund?: string }> => ipcRenderer.invoke(IPC.CREW_BOSS_START),
-  crewTest: (): Promise<{ ok: true }> => ipcRenderer.invoke(IPC.CREW_TEST),
+  crewTest: (): Promise<{ ok: boolean; grund?: string }> => ipcRenderer.invoke(IPC.CREW_TEST),
   crewListe: (): Promise<Array<{ id: string; name: string; level: number; titel: string; xp: number; siege: number }>> =>
     ipcRenderer.invoke(IPC.CREW_LISTE),
   crewLoeschen: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.CREW_LOESCHEN, id),

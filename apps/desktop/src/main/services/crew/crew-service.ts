@@ -13,6 +13,7 @@ import {
   REGELN, PERKS, FREISCHALTUNG, levelAusXp, titel, freigeschaltet, xpFuerNaechstes,
   type Farbe, type Hut, type PerkId,
 } from './crew-regeln';
+import { STANDARD_SZENEN_WOERTER } from '../../../shared/crew-texte';
 
 export interface CrewConfig {
   enabled: boolean;
@@ -29,7 +30,7 @@ export const DEFAULT_CREW_CONFIG: CrewConfig = {
     crew: 'crew', farbe: 'farbe', hut: 'hut', kampf: 'kampf', ja: 'ja',
     nein: 'nein', perk: 'perk', stats: 'stats', boss: 'boss',
   },
-  szenenWoerter: ['start', 'gleich geht', 'pause', 'ende'],
+  szenenWoerter: [...STANDARD_SZENEN_WOERTER],
 };
 
 export type CrewEventArt =
@@ -59,7 +60,20 @@ export interface CrewServiceDeps {
   zufall?: () => number;
 }
 
-const SCOPE = 'Crew';
+/** Log-Bereich aller Crew-Zeilen — auch studio.ts nutzt ihn. */
+export const CREW_LOG_SCOPE = 'Crew';
+const SCOPE = CREW_LOG_SCOPE;
+
+/** Crew-Aufruf aus einer fremden Kette (Chat, Spiel-Sieg): ein Fehler in der Crew
+ *  wird geloggt und geschluckt, damit Giveaway, Befehle, TTS & Co. weiterlaufen. */
+export function crewAbgeschirmt(wo: string, f: () => void): void {
+  try {
+    f();
+  } catch (err) {
+    log.gedrosselt(`crew:${wo.toLowerCase()}-fehler`, 60_000, 'error', SCOPE,
+      `Fehler in den Crew-Eidechsen (${wo}) — der Rest läuft weiter`, (err as Error).stack ?? String(err));
+  }
+}
 /** Abspielzeit je Kampfschritt im Overlay + Nachlauf (Animations-Takt, keine Balance). */
 const SCHRITT_MS = 1100;
 const NACHLAUF_MS = 3000;
@@ -202,15 +216,18 @@ export class CrewService {
     return { ok: true };
   }
 
-  testCrew(): void {
-    if (!this.cfg.enabled) return;
+  testCrew(): { ok: boolean; grund?: string } {
+    if (!this.cfg.enabled) {
+      log.gedrosselt('crew:test-aus', 30_000, 'info', SCOPE, 'Test-Crew abgelehnt – Crew-Eidechsen sind aus');
+      return { ok: false, grund: 'aus' };
+    }
     if (!this.aktiv) {
-      log.info(SCOPE, 'Test-Crew nur in Start/Pause/Ende-Szene – nichts gestartet');
-      return;
+      log.gedrosselt('crew:test-nicht-aktiv', 30_000, 'info', SCOPE, 'Test-Crew nur in Start/Pause/Ende-Szene – nichts gestartet');
+      return { ok: false, grund: 'nicht-aktiv' };
     }
     if (this.testSkript.length) {
-      log.info(SCOPE, 'Test-Crew läuft schon');
-      return;
+      log.gedrosselt('crew:test-laeuft', 30_000, 'info', SCOPE, 'Test-Crew läuft schon');
+      return { ok: false, grund: 'test-laeuft' };
     }
     const t0 = this.now();
     const vorlagen: [string, Farbe, Hut, number, PerkId[]][] = [
@@ -245,6 +262,7 @@ export class CrewService {
     sag(20_000, 5, 'gg');
     this.testSkript.push({ um: t0 + 90_000, f: () => this.testCrewWeg() });
     log.info(SCOPE, 'Test-Crew gestartet (5 Figuren, nur im Speicher)');
+    return { ok: true };
   }
 
   /** Alle gespeicherten Figuren (für die App-Karte), ohne Test-Crew. */
@@ -268,7 +286,7 @@ export class CrewService {
     const beteiligt = (p: Paarung | null) => !!p && (p.a === id || p.b === id);
     if (beteiligt(this.offen) || beteiligt(this.kampf) || this.schlange.some(beteiligt)
       || this.boss.zustand()?.teilnehmer.includes(id)) {
-      log.info(SCOPE, `Löschen von ${this.name(id)} abgelehnt – steckt gerade in einem Kampf`);
+      log.gedrosselt('crew:loeschen-im-kampf', 30_000, 'info', SCOPE, `Löschen von ${this.name(id)} abgelehnt – steckt gerade in einem Kampf`);
       return false;
     }
     const name = this.name(id);

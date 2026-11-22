@@ -474,6 +474,8 @@ test('Crew: sanitizeSettingsPatch übernimmt crew, kaputte Felder behalten den a
   assert.equal(patch.crew.befehle.stats, 'werte');
   assert.equal(patch.crew.befehle.boss, DEFAULT_CREW_CONFIG.befehle.boss, 'leer → aktueller Wert');
   assert.deepEqual(patch.crew.szenenWoerter, ['lobby'], 'kein Array → aktueller Wert');
+  const leer = sanitizeSettingsPatch({ crew: { szenenWoerter: ['', '  '] } }, cur);
+  assert.deepEqual(leer.crew?.szenenWoerter, DEFAULT_CREW_CONFIG.szenenWoerter, 'leeres Feld → Standard-Wörter');
 });
 
 test('Crew: crew ist kein Geheimnis — geht an die Oberfläche und ins Backup', () => {

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Anchor, Trash2 } from 'lucide-react';
 import { toast } from './ToastHost';
 import ConfirmButton from './ConfirmButton';
-import { crewBossGrundText, crewStatusText, type CrewStatus } from '../../shared/crew-texte';
+import { crewBossGrundText, crewStatusText, crewTestGrundText, STANDARD_SZENEN_WOERTER, type CrewStatus } from '../../shared/crew-texte';
 
 type Befehle = { crew: string; farbe: string; hut: string; kampf: string; ja: string; nein: string; perk: string; stats: string; boss: string };
 interface Konfig { enabled: boolean; befehle: Befehle; szenenWoerter: string[] }
@@ -50,10 +50,9 @@ export default function CrewCard() {
     else toast(r.grund === 'kampf-laeuft' ? 'info' : 'warn', crewBossGrundText(r.grund));
   };
   const testCrew = async () => {
-    await window.studio.crewTest();
-    toast('info', status && !status.aktiv
-      ? 'Die Test-Crew kommt nur in Start-, Pause- oder End-Szenen an Deck.'
-      : '🦎 Fünf Test-Eidechsen gehen an Deck – nur im Overlay, nichts wird gespeichert.');
+    const r = await window.studio.crewTest();
+    if (r.ok) toast('info', '🦎 Fünf Test-Eidechsen gehen an Deck – nur im Overlay, nichts wird gespeichert.');
+    else toast('warn', crewTestGrundText(r.grund));
   };
   const loeschen = async (f: Figur) => {
     const weg = await window.studio.crewLoeschen(f.id);
@@ -126,7 +125,11 @@ export default function CrewCard() {
         </div>
         <label className="mt-2 block text-[11px] text-studio-muted">Szenen, in denen die Crew an Deck ist (Teil des OBS-Szenennamens, mit Komma getrennt)
           <input value={szenenText} onChange={(e) => setSzenenText(e.target.value)}
-            onBlur={() => void speichern({ ...cfg, szenenWoerter: szenenText.split(',') })}
+            onBlur={() => {
+              const woerter = szenenText.split(',').map((w) => w.trim()).filter((w) => w !== '');
+              if (!woerter.length) toast('info', `Ohne Szenen-Wörter gelten die Standard-Wörter: ${STANDARD_SZENEN_WOERTER.join(', ')}.`);
+              void speichern({ ...cfg, szenenWoerter: woerter.length ? woerter : [...STANDARD_SZENEN_WOERTER] });
+            }}
             className="bx-input mt-1 w-full text-xs" />
         </label>
       </details>

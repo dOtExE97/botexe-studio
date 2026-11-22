@@ -12,6 +12,7 @@ import { sanitizeSettingsPatch, einstellungenFuerRenderer } from './main/service
 import { searchMyInstants, downloadMyInstants } from './main/services/myinstants';
 import { BYOK_PROVIDERS } from './main/services/tts-byok';
 import { TUNING_SPECS } from './main/services/tts-tuning';
+import { CREW_LOG_SCOPE } from './main/services/crew/crew-service';
 import { log, initFileLogging, getLogDir, formatLocalStamp, setzeDiagnoseModus, diagnoseRestMs } from './main/core/logger';
 import { generateLayers, generateRules, listGeminiModels, type AiCatalogEntry, type AiTriggerContext } from './main/services/ai-overlay';
 import { toTtlsUrl, ttlsHostResolves, hostsEntryInstalled, installHostsEntry, uninstallHostsEntry, TTLS_HOST } from './main/services/ttls-link';
@@ -721,9 +722,11 @@ function registerIpc(): void {
   ipcMain.handle(IPC.CREW_BOSS_START, () => isStudio().startCrewBoss());
   ipcMain.handle(IPC.CREW_TEST, () => isStudio().crewTest());
   ipcMain.handle(IPC.CREW_LISTE, () => isStudio().crewListe());
-  ipcMain.handle(IPC.CREW_LOESCHEN, (_e, id: unknown) =>
-    typeof id === 'string' && id.length > 0 && id.length <= 200 ? isStudio().crewLoeschen(id) : false,
-  );
+  ipcMain.handle(IPC.CREW_LOESCHEN, (_e, id: unknown) => {
+    if (typeof id === 'string' && id.length > 0 && id.length <= 200) return isStudio().crewLoeschen(id);
+    log.gedrosselt('crew:loeschen-ungueltig', 60_000, 'warn', CREW_LOG_SCOPE, 'Crew-Löschen mit ungültiger ID verworfen');
+    return false;
+  });
   ipcMain.handle(IPC.CREW_STATUS, () => isStudio().crewStatus());
   ipcMain.handle(IPC.GAME_QUIZ_AUTO, (_e, themeId: unknown, opts: unknown) =>
     typeof themeId === 'string' ? isStudio().startQuizAuto(themeId, (opts ?? {}) as Parameters<Studio['startQuizAuto']>[1]) : { ok: false, error: 'Thema fehlt' },

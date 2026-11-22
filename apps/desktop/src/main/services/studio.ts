@@ -60,9 +60,9 @@ import { ViewerCardService, type ViewerInfo } from './viewer-card';
 import { GameService, type GameKind } from './game-service';
 import { pickQuestions, QUIZ_THEMES } from './games/quiz-questions';
 import { BossService, bossKillMoment } from './boss';
-import { CrewService, type FigurInfo } from './crew/crew-service';
+import { CREW_LOG_SCOPE, CrewService, crewAbgeschirmt, type FigurInfo } from './crew/crew-service';
 import { CrewStore } from './crew/crew-store';
-import { crewBossGrundText, type CrewStatus } from '../../shared/crew-texte';
+import { crewBossGrundText, crewTestGrundText, type CrewStatus } from '../../shared/crew-texte';
 import { validateTriggerRules, validateChatCommands, validateRedemptions, validatePanelButtons } from './validators';
 import { SpotifyService, type NowPlaying } from './spotify-service';
 import { StatsHistory, type StatsRange, type StatsSummary, type StatsHistoryEntry } from './stats-history';
@@ -812,7 +812,8 @@ export class Studio {
         this.maybeGreetReturning(e);
         this.maybeViewerMoment(e);
         this.games.handleChat(e);
-        this.crew.handleChat(e);
+        // Abgeschirmt: ein Crew-Fehler darf Giveaway/Befehle/TTS dieser Nachricht nicht verschlucken.
+        crewAbgeschirmt('Chat', () => this.crew.handleChat(e));
         this.maybeJoinGiveaway(e);
         this.maybeRunCommand(e);
         this.maybeLuckyDrawByCommand(e);
@@ -2220,7 +2221,10 @@ export class Studio {
         const r = this.startCrewBoss('api');
         return r.ok ? { ok: true } : { ok: false, error: crewBossGrundText(r.grund) };
       }
-      case 'crew_test': return this.crewTest();
+      case 'crew_test': {
+        const r = this.crewTest();
+        return r.ok ? { ok: true } : { ok: false, error: crewTestGrundText(r.grund) };
+      }
     }
   }
 
@@ -2233,9 +2237,9 @@ export class Studio {
       if (this.crewWarAn && !cfg.enabled) {
         this.crew.dispose();
         this.server.broadcast({ kind: 'game-state', gameKind: 'crew', state: this.crew.zustand() });
-        log.info('Crew', 'Crew-Eidechsen ausgeschaltet — Deck geräumt');
+        log.info(CREW_LOG_SCOPE, 'Crew-Eidechsen ausgeschaltet — Deck geräumt');
       } else if (!this.crewWarAn && cfg.enabled) {
-        log.info('Crew', 'Crew-Eidechsen eingeschaltet');
+        log.info(CREW_LOG_SCOPE, 'Crew-Eidechsen eingeschaltet');
       }
       this.crewWarAn = cfg.enabled;
       const woerter = cfg.szenenWoerter.join('\n');
@@ -2245,12 +2249,12 @@ export class Studio {
       }
       this.crew.tick();
     } catch (err) {
-      log.gedrosselt('crew:takt-fehler', 60_000, 'error', 'Crew', 'Fehler im Crew-Takt', (err as Error).stack ?? String(err));
+      log.gedrosselt('crew:takt-fehler', 60_000, 'error', CREW_LOG_SCOPE, 'Fehler im Crew-Takt', (err as Error).stack ?? String(err));
     }
   }
 
   startCrewBoss(quelle: 'app' | 'api' = 'app'): { ok: boolean; grund?: string } { return this.crew.bossStarten(quelle); }
-  crewTest(): { ok: true } { this.crew.testCrew(); return { ok: true }; }
+  crewTest(): { ok: boolean; grund?: string } { return this.crew.testCrew(); }
   crewListe(): Array<FigurInfo & { xp: number; siege: number }> { return this.crew.liste(); }
   crewLoeschen(id: string): boolean { return this.crew.loeschen(id); }
   /** Für die App-Karte: läuft die Crew gerade, und warum (nicht). */
@@ -2458,7 +2462,8 @@ export class Studio {
   private recordGameWin(user: { id: string; nickname: string; profilePic?: string }): void {
     const before = this.points.get(user.id)?.gameWins ?? 0;
     this.points.recordWin(user);
-    this.crew.spielSieg(user.id); // Crew-Figur bekommt Spiel-Sieg-XP (nur Twitch-Figuren)
+    // Crew-Figur bekommt Spiel-Sieg-XP (nur Twitch-Figuren); ein Crew-Fehler stoppt die Sieg-Verbuchung nicht.
+    crewAbgeschirmt('Spiel-Sieg', () => this.crew.spielSieg(user.id));
     const after = this.points.get(user.id)?.gameWins ?? 0;
     log.info('Spiel', `Sieg für ${user.nickname} verbucht`);
     // Spiele-Meister: bei neuem Level einen Premium-Moment (Action-Screen) zeigen.

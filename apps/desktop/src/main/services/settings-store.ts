@@ -346,6 +346,8 @@ export function crewKonfigLesen(v: unknown, basis: CrewConfig): CrewConfig {
       .filter((w) => w !== '')
       .slice(0, 20)
     : [...basis.szenenWoerter];
+  // Leer hieße „nie aktiv, sobald OBS verbunden ist" — dann lieber die Standard-Wörter.
+  if (szenenWoerter.length === 0) szenenWoerter.push(...DEFAULT_CREW_CONFIG.szenenWoerter);
   return { enabled: typeof o.enabled === 'boolean' ? o.enabled : basis.enabled, befehle, szenenWoerter };
 }
 
