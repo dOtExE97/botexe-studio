@@ -1,0 +1,209 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Crew-Eidechsen Prototyp</title><style>
+@font-face{font-family:B;src:url(data:font/woff2;base64,FONT_B64)}
+*{box-sizing:border-box}html,body{margin:0;background:#06101e}
+#rahmen{position:fixed;inset:0;overflow:hidden}
+#buehne{position:absolute;left:50%;top:50%;width:1600px;height:900px;overflow:hidden;font-family:B,system-ui,sans-serif;color:#fff;transform-origin:center;
+ background:linear-gradient(#0f2847 0%,#1d4a78 46%,#2c6a9a 58%,#1b4f7a 62%)}
+.mond{position:absolute;right:180px;top:70px;width:90px;height:90px;border-radius:50%;background:#fff6d5;box-shadow:0 0 60px #fff6d580}
+.welle{position:absolute;left:-100px;right:-100px;height:60px;top:520px;background:repeating-radial-gradient(circle at 50% -20px,transparent 0 38px,#ffffff18 39px 42px,transparent 43px 80px);background-size:120px 60px;animation:wellen 6s linear infinite}
+@keyframes wellen{to{transform:translateX(120px)}}
+.deck{position:absolute;left:0;right:0;top:600px;bottom:0;background:repeating-linear-gradient(90deg,#b98a55 0 158px,#a0733f 158px 160px),#b98a55;box-shadow:inset 0 14px 0 #8a5d2e}
+.deck:after{content:"";position:absolute;inset:0;background:linear-gradient(#0000,#0004)}
+.reling{position:absolute;left:0;right:0;top:556px;height:46px;background:repeating-linear-gradient(90deg,#6b4423 0 14px,transparent 14px 90px);border-top:12px solid #7a4e28}
+.titel{position:absolute;top:40px;width:100%;text-align:center;font-size:58px;color:#ffd166;text-shadow:0 5px 0 #0007;letter-spacing:.5px}
+.hinweis{position:absolute;top:118px;width:100%;text-align:center;font-size:26px;opacity:.85}
+.hinweis b{background:#ffffff22;padding:0 10px;border-radius:8px}
+/* Figur */
+.fig{position:absolute;bottom:96px;width:160px;height:160px;transition:left linear}
+.dreh{width:100%;height:100%;transition:transform .25s}
+.huelle{width:100%;height:100%}
+.fig svg{width:100%;height:100%;overflow:visible}
+.schwanz{transform-box:view-box;transform-origin:62px 150px;animation:wedeln 1.8s ease-in-out infinite}
+@keyframes wedeln{50%{transform:rotate(-9deg)}}
+.augen{transform-box:view-box;transform-origin:120px 86px;animation:blinzeln 4.3s infinite}
+@keyframes blinzeln{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.geht .huelle{animation:hopsen .34s ease-in-out infinite alternate}
+@keyframes hopsen{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-9px) rotate(2deg)}}
+.geht .fv{animation:schritt .34s infinite alternate}.geht .fh{animation:schritt .34s infinite alternate-reverse}
+@keyframes schritt{to{transform:translateY(-7px)}}
+.atmet .huelle{animation:atmen 2.2s ease-in-out infinite}
+@keyframes atmen{50%{transform:scale(1.03,.97) translateY(2px)}}
+.xaugen{display:none}.ko .augen{display:none}.ko .xaugen{display:block}
+.namensschild{position:absolute;left:50%;top:-30px;transform:translateX(-50%);white-space:nowrap;background:#0b1d33d9;border:2px solid #ffffff30;border-radius:20px;padding:1px 12px 2px;font-size:19px}
+.namensschild b{color:#ffd166;margin-left:6px}
+.xp{position:absolute;left:50%;top:-4px;transform:translateX(-50%);width:96px;height:6px;border-radius:4px;background:#0007;overflow:hidden;opacity:0;transition:opacity .3s}
+.xp i{display:block;height:100%;width:60%;background:linear-gradient(90deg,#8ecae6,#bde0fe);transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.zeigexp .xp{opacity:1}
+.hp{position:absolute;left:50%;top:-62px;transform:translateX(-50%) scale(.6);opacity:0;width:140px;height:16px;border-radius:9px;background:#0009;border:2px solid #fff4;overflow:hidden;transition:all .35s cubic-bezier(.3,1.6,.5,1)}
+.hp i{position:absolute;inset:0;width:100%;background:linear-gradient(#5ef0b6,#14b57f);transition:width .45s}
+.hp u{position:absolute;inset:0;width:100%;background:#fff;transition:width .9s .35s}
+.hp.niedrig i{background:linear-gradient(#ff8fa3,#e5383b)}
+.kampf .hp{opacity:1;transform:translateX(-50%) scale(1)}
+/* Sprechblasen */
+.blasen{position:absolute;left:50%;bottom:205px;width:0;height:0}
+.blase{position:absolute;bottom:0;left:-40px;min-width:70px;max-width:330px;width:max-content;padding:10px 18px 12px;background:#fff;color:#14213d;
+ border:3.5px solid #14213d;border-radius:24px;font-size:24px;line-height:1.15;box-shadow:0 6px 0 #0003;transform-origin:40px 110%;
+ animation:aufpoppen .42s cubic-bezier(.2,1.7,.4,1) both;transition:transform .35s,opacity .35s}
+.blase:before{content:"";position:absolute;left:30px;bottom:-14px;width:22px;height:22px;background:inherit;border:inherit;border-width:0 3.5px 3.5px 0;border-style:solid;border-color:#14213d;transform:skewX(25deg) rotate(45deg);border-radius:0 0 6px 0}
+.blase.links{left:auto;right:-40px;transform-origin:calc(100% - 40px) 110%}.blase.links:before{left:auto;right:30px;transform:skewX(-25deg) rotate(45deg)}
+@keyframes aufpoppen{from{transform:scale(0) rotate(-8deg);opacity:0}to{transform:scale(1);opacity:1}}
+.blase.weg{opacity:0;transform:translateY(-30px) scale(.9)}
+.blase.hoch{transform:translateY(calc(var(--h) * -1px)) scale(.92);opacity:.75}
+.tippen span{display:inline-block;width:10px;height:10px;margin:0 3px;border-radius:50%;background:#14213d;animation:punkt .9s infinite}
+.tippen span:nth-child(2){animation-delay:.15s}.tippen span:nth-child(3){animation-delay:.3s}
+@keyframes punkt{30%{transform:translateY(-7px);opacity:.5}}
+.blase.schrei{background:#ffd166;font-size:27px;letter-spacing:.5px;border-radius:10px;animation:aufpoppen .3s cubic-bezier(.2,1.7,.4,1) both,zittern .12s .3s 6}
+@keyframes zittern{50%{transform:translate(2px,-2px) rotate(1deg)}}
+.blase.frage{border-style:dashed}
+.blase .an{color:#7b2cbf}
+.emote{position:absolute;bottom:0;font-size:50px;animation:emote 1.6s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes emote{0%{transform:translateY(20px) scale(0)}25%{transform:translateY(-30px) scale(1.25)}70%{opacity:1}100%{transform:translateY(-120px) scale(1);opacity:0}}
+/* Kampf-Effekte */
+.fx{position:absolute;pointer-events:none}
+.zahl{font-size:46px;-webkit-text-stroke:3px #14213d;paint-order:stroke fill;animation:zahl 1.1s cubic-bezier(.2,1.2,.4,1) forwards}
+.zahl.krit{font-size:70px;color:#ffd166}.zahl.heil{color:#5ef0b6}.zahl.text{font-size:34px;color:#bde0fe}
+@keyframes zahl{0%{transform:translateY(0) scale(.3)}20%{transform:translateY(-40px) scale(1.2)}100%{transform:translateY(-110px) scale(1);opacity:0}}
+.zack{font-size:58px;color:#fff;-webkit-text-stroke:4px #e63946;paint-order:stroke fill;transform:rotate(-12deg);animation:zack .5s ease-out forwards}
+@keyframes zack{0%{transform:rotate(-12deg) scale(0)}40%{transform:rotate(-12deg) scale(1.3)}100%{transform:rotate(-12deg) scale(1);opacity:0}}
+.funke{width:120px;height:120px;margin:-60px;animation:funke .45s ease-out forwards}
+@keyframes funke{from{transform:scale(.2) rotate(0)}to{transform:scale(1.5) rotate(40deg);opacity:0}}
+.perk{position:absolute;padding:6px 18px;border-radius:14px;background:#7b2cbf;border:3px solid #fff;font-size:26px;white-space:nowrap;box-shadow:0 6px 0 #0005;animation:perk 1.5s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes perk{0%{transform:translateX(-50%) scale(0)}15%{transform:translateX(-50%) scale(1.15)}25%,80%{transform:translateX(-50%) scale(1)}100%{transform:translateX(-50%) translateY(-30px);opacity:0}}
+.getroffen .huelle{animation:treffer .4s}
+@keyframes treffer{20%{transform:translateX(-14px);filter:brightness(2.2) saturate(.3)}45%{transform:translateX(10px)}70%{transform:translateX(-5px)}}
+.ausweichen .huelle{animation:ausw .8s}
+@keyframes ausw{30%,70%{opacity:.18;transform:translateX(-40px) translateY(-10px)}}
+.wirbel .huelle{animation:wirbel .6s}
+@keyframes wirbel{to{transform:rotate(360deg)}}
+.ko .huelle{transition:transform .5s cubic-bezier(.5,1.8,.5,1);transform:rotate(-95deg) translate(-40px,30px)}
+.sterne{position:absolute;left:30px;top:30px;font-size:26px;animation:kreisen 1s linear infinite}
+@keyframes kreisen{from{transform:rotate(0) translateX(28px) rotate(0)}to{transform:rotate(360deg) translateX(28px) rotate(-360deg)}}
+.jubel .huelle{animation:jubel .45s 3 cubic-bezier(.3,1.5,.5,1)}
+@keyframes jubel{50%{transform:translateY(-55px) scale(.95,1.08)}}
+.haeutung .huelle{animation:haeut 1.1s}
+@keyframes haeut{0%{filter:brightness(1)}30%{filter:brightness(3) drop-shadow(0 0 30px #fff);transform:scale(1.25)}100%{filter:brightness(1);transform:scale(1)}}
+.splitter{width:16px;height:12px;border-radius:3px;animation:splitter 1s ease-out forwards}
+@keyframes splitter{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+.ring{width:40px;height:40px;margin:-20px;border-radius:50%;border:6px solid #fff;animation:ring .8s ease-out forwards}
+@keyframes ring{to{transform:scale(8);opacity:0}}
+.lvlbanner{position:absolute;padding:10px 26px;border-radius:18px;font-size:38px;color:#14213d;background:linear-gradient(#ffe8a3,#ffd166);border:4px solid #fff;box-shadow:0 8px 0 #0005;white-space:nowrap;animation:perk 2.8s cubic-bezier(.2,1.6,.4,1) forwards}
+.lvlbanner small{display:block;font-size:22px;text-align:center;color:#7b2cbf}
+#kampfbanner{position:absolute;left:50%;top:190px;transform:translate(-50%,-320%);opacity:0;display:flex;align-items:center;gap:22px;padding:12px 30px;border-radius:22px;background:#14213df0;border:3px solid #ffd16688;font-size:34px;transition:transform .6s cubic-bezier(.3,1.5,.5,1),opacity .4s;white-space:nowrap}
+#kampfbanner.da{transform:translate(-50%,0);opacity:1}
+#kampfbanner .vs{font-size:46px;color:#ef476f}#kampfbanner small{display:block;font-size:20px;color:#5ef0b6;text-align:center}
+#legende{position:absolute;left:24px;bottom:16px;font-size:19px;opacity:.7}
+.wackel{animation:wackel .35s}
+@keyframes wackel{20%{transform:translate(-8px,5px)}40%{transform:translate(7px,-6px)}60%{transform:translate(-5px,4px)}80%{transform:translate(4px,-2px)}}
+.zunge{opacity:0;stroke-dasharray:120;stroke-dashoffset:120}
+.zunge.raus{animation:zunge .5s ease-in-out}
+@keyframes zunge{0%,100%{opacity:1}50%{stroke-dashoffset:0;opacity:1}}
+</style></head><body><div id="rahmen"><div id="buehne">
+<div class="mond"></div><div class="welle"></div><div class="welle" style="top:548px;animation-duration:9s;opacity:.6"></div>
+<div class="reling"></div><div class="deck"></div>
+<div class="titel">☕ Kurze Pause – gleich geht's weiter!</div>
+<div class="hinweis"><b>!crew</b> an Deck kommen · <b>!kampf @name</b> herausfordern · <b>!perk</b> Fähigkeit wählen</div>
+<div id="kampfbanner"></div>
+<div id="legende">Prototyp · Szene läuft in Schleife</div>
+</div></div>
+<script>
+const B=document.getElementById('buehne');
+function skalieren(){const s=Math.min(innerWidth/1600,innerHeight/900);B.style.transform=`translate(-50%,-50%) scale(${s})`}addEventListener('resize',skalieren);skalieren();
+const P={gruen:['#7bd389','#4fae63','#2f7a43','#d9f7c9'],blau:['#7cc7ff','#4a98dd','#2b5f9e','#d8efff'],gold:['#ffd166','#f0a92e','#a8681a','#fff1c7'],rosa:['#ffa6c9','#ec6f9f','#a83c69','#ffe1ee'],lila:['#cdb4ff','#9d7bea','#5f3dc4','#efe7ff']};
+const HUT={
+dreispitz:`<path d="M50 60 Q60 30 92 26 Q118 6 144 26 Q176 30 184 60 Q160 46 118 48 Q76 46 50 60Z" fill="#2b2d42" stroke="#111" stroke-width="3" stroke-linejoin="round"/><path d="M56 56 Q80 40 118 42 Q156 40 178 56" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/><circle cx="118" cy="30" r="7" fill="#fff"/><circle cx="115.5" cy="29" r="1.6" fill="#2b2d42"/><circle cx="120.5" cy="29" r="1.6" fill="#2b2d42"/>`,
+kopftuch:`<path d="M60 70 Q66 34 116 34 Q160 34 166 70 Q116 52 60 70Z" fill="#ef476f" stroke="#9d1c3c" stroke-width="3"/><circle cx="84" cy="52" r="3" fill="#fff"/><circle cx="104" cy="44" r="3" fill="#fff"/><circle cx="130" cy="44" r="3" fill="#fff"/><path d="M62 68 q-14 4 -18 16 q12 -2 20 -8" fill="#ef476f" stroke="#9d1c3c" stroke-width="3"/>`,
+krone:`<path d="M84 46 L90 18 L104 34 L118 12 L132 34 L146 18 L150 46Z" fill="#ffd166" stroke="#a8681a" stroke-width="3" stroke-linejoin="round"/><circle cx="118" cy="36" r="4" fill="#ef476f"/><circle cx="98" cy="40" r="3" fill="#06d6a0"/><circle cx="138" cy="40" r="3" fill="#118ab2"/>`,
+klappe:`<path d="M60 62 L166 74" stroke="#222" stroke-width="3"/><ellipse cx="140" cy="86" rx="18" ry="17" fill="#222"/>`,
+keiner:''};
+let n=0;
+function svg(f,hut){const [h,m,d,bauch]=f;const i=++n;
+return `<svg viewBox="0 0 200 200"><defs><radialGradient id="k${i}" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="${h}"/><stop offset="1" stop-color="${m}"/></radialGradient>
+<radialGradient id="a${i}" cx="35%" cy="35%" r="70%"><stop offset="0" stop-color="#5a3d2b"/><stop offset="1" stop-color="#1b1020"/></radialGradient></defs>
+<ellipse cx="100" cy="188" rx="58" ry="9" fill="#0004"/>
+<g class="schwanz"><path d="M62 150 C25 150 18 120 34 104 C46 92 64 102 56 114 C52 120 44 116 46 111" fill="none" stroke="${d}" stroke-width="25" stroke-linecap="round"/><path d="M62 150 C25 150 18 120 34 104 C46 92 64 102 56 114 C52 120 44 116 46 111" fill="none" stroke="url(#k${i})" stroke-width="19" stroke-linecap="round"/></g>
+${[[70,176,'fh'],[128,176,'fv']].map(([x,y,c])=>`<g class="${c}"><ellipse cx="${x}" cy="${y}" rx="15" ry="9" fill="${m}" stroke="${d}" stroke-width="3"/>${[-9,0,9].map(o=>`<circle cx="${x+o}" cy="${y+6}" r="4" fill="${h}" stroke="${d}" stroke-width="2"/>`).join('')}</g>`).join('')}
+<ellipse cx="100" cy="146" rx="44" ry="34" fill="url(#k${i})" stroke="${d}" stroke-width="3.5"/>
+<ellipse cx="108" cy="154" rx="25" ry="20" fill="${bauch}" opacity=".9"/>
+<circle cx="76" cy="132" r="5" fill="${d}" opacity=".35"/><circle cx="88" cy="122" r="4" fill="${d}" opacity=".35"/><circle cx="70" cy="148" r="3.5" fill="${d}" opacity=".35"/>
+${[[64,60],[80,46],[98,40],[116,42]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="8" fill="${m}" stroke="${d}" stroke-width="3"/>`).join('')}
+<path d="M58 88 C58 52 88 40 116 42 C150 44 170 64 168 92 C166 120 140 128 112 128 C80 128 58 118 58 88Z" fill="url(#k${i})" stroke="${d}" stroke-width="3.5"/>
+<ellipse cx="96" cy="58" rx="20" ry="8" fill="#fff" opacity=".25"/>
+<g class="augen">${[[100,86],[140,86]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="17" fill="#fff" stroke="${d}" stroke-width="3"/><circle cx="${x+3}" cy="${y+2}" r="12" fill="url(#a${i})"/><circle cx="${x+7}" cy="${y-3}" r="4.5" fill="#fff"/><circle cx="${x-1}" cy="${y+7}" r="2" fill="#fff" opacity=".8"/>`).join('')}</g>
+<g class="xaugen" stroke="${d}" stroke-width="4.5" stroke-linecap="round">${[[100,86],[140,86]].map(([x,y])=>`<path d="M${x-9} ${y-9}l18 18M${x+9} ${y-9}l-18 18"/>`).join('')}</g>
+<ellipse cx="86" cy="110" rx="9" ry="5" fill="#ff6b8b" opacity=".45"/><ellipse cx="156" cy="108" rx="8" ry="5" fill="#ff6b8b" opacity=".45"/>
+<path class="zunge" d="M140 114 Q190 112 230 118" fill="none" stroke="#ff4d6d" stroke-width="7" stroke-linecap="round"/>
+<path d="M112 110 Q121 118 130 110" fill="none" stroke="${d}" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="150" cy="98" r="1.8" fill="${d}"/><circle cx="156" cy="97" r="1.8" fill="${d}"/>${HUT[hut]}</svg>`}
+const warte=ms=>new Promise(r=>setTimeout(r,ms));
+class Echse{constructor(name,lvl,farbe,hut,x){this.name=name;this.lvl=lvl;this.x=x;this.blick=1;
+ const e=this.el=document.createElement('div');e.className='fig atmet';e.style.left=x+'px';
+ e.innerHTML=`<div class="blasen"></div><div class="hp"><u></u><i></i></div><div class="namensschild">${name}<b>${lvl}</b></div><div class="xp"><i></i></div><div class="dreh"><div class="huelle">${svg(P[farbe],hut)}</div></div>`;
+ B.appendChild(e);this.blasen=e.querySelector('.blasen');this.dreh=e.querySelector('.dreh');this.hpI=e.querySelector('.hp i');this.hpU=e.querySelector('.hp u')}
+ schau(r){this.blick=r;this.dreh.style.transform=r<0?'scaleX(-1)':''}
+ async geh(x,tempo=170){const d=Math.abs(x-this.x);if(d<2)return;this.schau(x>this.x?1:-1);const ms=d/tempo*1000;
+  this.el.classList.remove('atmet');this.el.classList.add('geht');this.el.style.transition=`left ${ms}ms linear`;this.el.style.left=x+'px';this.x=x;
+  await warte(ms);this.el.classList.remove('geht');this.el.classList.add('atmet')}
+ klasse(k,ms){this.el.classList.add(k);setTimeout(()=>this.el.classList.remove(k),ms)}
+ sag(text){const alt=[...this.blasen.children];let h=0;
+  const b=document.createElement('div');let typ='';
+  const nurEmote=/^[\p{Extended_Pictographic}\s‍️]+$/u.test(text);
+  if(nurEmote){[...text.replace(/\s/g,'')].filter(c=>/\p{Extended_Pictographic}/u.test(c)).forEach((c,i)=>{const s=document.createElement('div');s.className='emote';s.textContent=c;s.style.left=(i*46-40)+'px';s.style.animationDelay=i*.12+'s';this.blasen.appendChild(s);setTimeout(()=>s.remove(),2200)});this.klasse('jubel',1400);return}
+  if(text.length>4&&text===text.toUpperCase()&&/[A-ZÄÖÜ]/.test(text))typ=' schrei';else if(/\?\s*\S*$/.test(text))typ=' frage';
+  b.className='blase'+typ+(this.x>1250?' links':'');b.innerHTML='<span class="tippen"><span></span><span></span><span></span></span>';
+  this.blasen.appendChild(b);
+  setTimeout(()=>{b.innerHTML=text.replace(/@(\w+)/g,'<span class="an">@$1</span>');const hh=b.offsetHeight+10;
+   alt.forEach(a=>{h+=hh;a.style.setProperty('--h',h);a.classList.add('hoch')})},420);
+  alt.forEach(a=>setTimeout(()=>{a.classList.add('weg');setTimeout(()=>a.remove(),400)},900));
+  setTimeout(()=>{b.classList.add('weg');setTimeout(()=>b.remove(),400)},1800+text.length*70)}
+ setzHP(p){this.hpI.style.width=p+'%';this.hpU.style.width=p+'%';this.el.querySelector('.hp').classList.toggle('niedrig',p<35)}
+}
+function fx(html,x,y,cls,ms=1300){const d=document.createElement('div');d.className='fx '+cls;d.innerHTML=html;d.style.left=x+'px';d.style.top=y+'px';B.appendChild(d);setTimeout(()=>d.remove(),ms);return d}
+const funkeSVG=`<svg viewBox="-60 -60 120 120"><path d="M0-58L12-14 56-20 18 6 40 50 0 22-40 50-18 6-56-20-12-14Z" fill="#fff6b3" stroke="#ffb703" stroke-width="5" stroke-linejoin="round"/></svg>`;
+function mitte(e){return e.x+80}
+async function angriff(a,z,schaden,opt={}){
+ const r=z.x>a.x?1:-1;a.schau(r);const hu=a.el.querySelector('.huelle');
+ if(opt.zunge){const zg=a.el.querySelector('.zunge');zg.classList.remove('raus');void zg.offsetWidth;zg.classList.add('raus');await warte(250)}
+ else{hu.animate([{transform:'translateX(0)'},{transform:`translateX(${-14*1}px) scale(1.05,.95)`},{transform:`translateX(${70}px) rotate(8deg)`},{transform:'translateX(0)'}],{duration:420,easing:'cubic-bezier(.5,0,.3,1.3)'});await warte(230)}
+ if(opt.ausweichen){z.klasse('ausweichen',800);fx('AUSGEWICHEN!',mitte(z)-110,560,'zahl text',1100);await warte(700);return}
+ fx(funkeSVG,mitte(z)-r*30,690,'funke',500);fx(opt.krit?'KRITISCH!':['ZACK!','BAM!','WUMM!'][Math.floor(Math.random()*3)],mitte(z)-70,600,'zack',600);
+ if(opt.krit){const R=document.getElementById('rahmen');R.classList.remove('wackel');void R.offsetWidth;R.classList.add('wackel')}
+ z.klasse('getroffen',400);fx('-'+schaden,mitte(z)-30,620,'zahl'+(opt.krit?' krit':''),1100);
+ z.hp=Math.max(0,z.hp-schaden);z.setzHP(z.hp/z.max*100);await warte(650)}
+function perk(e,text,farbe='#7b2cbf'){const d=fx(text,mitte(e),540,'perk',1500);d.style.background=farbe}
+async function kampf(a,z){
+ const kb=document.getElementById('kampfbanner');
+ kb.innerHTML=`<span>${a.name} <b style="color:#ffd166">Lvl ${a.lvl}</b></span><span class="vs">⚔️</span><span>${z.name} <b style="color:#ffd166">Lvl ${z.lvl}</b><small>Underdog-Bonus +30 % 💪</small></span>`;
+ kb.classList.add('da');await Promise.all([a.geh(700),z.geh(960)]);a.schau(1);z.schau(-1);
+ a.max=a.hp=120;z.max=z.hp=70;a.setzHP(100);z.setzHP(100);a.el.classList.add('kampf');z.el.classList.add('kampf');await warte(700);
+ await angriff(a,z,14);
+ perk(z,'💪 Underdog +30 %','#118ab2');await warte(400);await angriff(z,a,13);
+ perk(z,'🦎 Chamäleon-Tarnung','#2a9d8f');await warte(300);await angriff(a,z,0,{ausweichen:true});
+ perk(z,'🌀 Schwanzpeitsche ×2');await warte(300);z.klasse('wirbel',600);await angriff(z,a,9);await angriff(z,a,9);
+ perk(a,'👅 Zungenschnapper','#e63946');await warte(300);await angriff(a,z,12,{zunge:true});fx('+6',mitte(a)-20,620,'zahl heil',1100);a.hp+=6;a.setzHP(a.hp/a.max*100);await warte(500);
+ perk(z,'☀️ Sonnenbad +15','#f4a261');z.hp+=15;z.setzHP(z.hp/z.max*100);fx('+15',mitte(z)-30,620,'zahl heil',1100);await warte(900);
+ await angriff(a,z,59,{krit:true});
+ z.el.classList.add('ko');const st=document.createElement('div');st.className='fx';st.style.cssText=`left:${z.x+20}px;top:640px`;st.innerHTML='<div class="sterne">⭐</div><div class="sterne" style="animation-delay:-.33s">💫</div><div class="sterne" style="animation-delay:-.66s">⭐</div>';B.appendChild(st);
+ await warte(500);a.el.classList.remove('kampf');z.el.classList.remove('kampf');kb.classList.remove('da');
+ a.klasse('jubel',1400);fx('+40 XP',mitte(a)-60,560,'zahl text',1100);fx('+15 XP fürs Mitkämpfen',mitte(z)-150,600,'zahl text',1300);
+ a.el.classList.add('zeigexp');const xi=a.el.querySelector('.xp i');await warte(300);xi.style.width='100%';await warte(1300);
+ // Level-Aufstieg = Häutung
+ a.klasse('haeutung',1100);fx('',mitte(a),700,'ring',800);
+ const f=P.gold;for(let i=0;i<18;i++){const s=fx('',mitte(a),690,'splitter',1000);const w=Math.random()*Math.PI*2,r=90+Math.random()*90;s.style.background=f[i%3];s.style.setProperty('--x',Math.cos(w)*r+'px');s.style.setProperty('--y',Math.sin(w)*r-60+'px');s.style.setProperty('--r',(Math.random()*720-360)+'deg')}
+ a.lvl++;a.el.querySelector('.namensschild b').textContent=a.lvl;xi.style.transition='none';xi.style.width='5%';
+ fx(`✨ LEVEL ${a.lvl} – Häutung! ✨<small>Neuer Perk frei: !perk</small>`,mitte(a),430,'lvlbanner',2800);
+ await warte(2600);a.el.classList.remove('zeigexp');z.el.classList.remove('ko');st.remove();z.sag('revanche!! 😤');
+ await warte(1500);xi.style.transition='';a.lvl--;a.el.querySelector('.namensschild b').textContent=a.lvl;xi.style.width='60%'}
+const kalle=new Echse('Kalle',3,'gruen','dreispitz',120),mia=new Echse('Mia',1,'blau','kopftuch',440),
+ goldi=new Echse('Goldi',12,'gold','krone',760),rocco=new Echse('Rocco',5,'rosa','klappe',1080),lena=new Echse('lena_95',1,'lila','keiner',1330);
+async function herumlaufen(e,von,bis){for(;;){if(!e.halt)await e.geh(von+Math.random()*(bis-von),110+Math.random()*60);await warte(1200+Math.random()*2600)}}
+herumlaufen(kalle,40,250);herumlaufen(lena,1180,1420);
+async function schleife(){for(;;){
+ kalle.sag('Moin Leute! 👋');await warte(1600);lena.sag('wann löst er endlich ein?? 👀');await warte(1700);
+ mia.schau(1);mia.sag('😂🔥😂');await warte(1500);
+ rocco.sag('@Goldi komm her, du Krone 😤');goldi.schau(1);await warte(1800);goldi.sag('!kampf @Rocco');await warte(1500);
+ kalle.sag('GOLDI MACH IHN PLATT 🔥');setTimeout(()=>mia.sag('@Rocco du schaffst das!'),900);
+ await kampf(goldi,rocco);
+ lena.sag('😂😂');await warte(1300);
+ await Promise.all([goldi.geh(760),rocco.geh(1080)]);goldi.schau(1);rocco.schau(-1);await warte(2500)}}
+setTimeout(schleife,800);
+</script></body></html>
