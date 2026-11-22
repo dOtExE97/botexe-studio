@@ -12,11 +12,17 @@
 //     'xp'      { id, plus, xp (im Level), xpBisNaechstes }
 //     'levelup' { id, level, titel, perkAngebot?, neueSachen }
 //     'weg'     { id }
-//   Kampf/Boss ('herausforderung','kampf','kampf-ende','boss') zeigt Task 8 —
-//   bis dahin werden sie still übergangen.
+//     'herausforderung' { a, b, bisUm }
+//     'kampf'      { a, b, ergebnis:{lebenStart, underdog?, schritte, sieger, verlierer}, figuren }
+//     'kampf-ende' { sieger, verlierer, xp:{[id]:n} }
+//     'boss'       { ereignisse:[start|treffer|schlag|ko|ende] } (crew-boss.ts)
+//   state.kampf {a,b} / state.boss {lebenProzent,endeUm,teilnehmer,ko,teilnehmerInfo}
+//   werden beim Mount nachgereicht (Overlay neu geladen mitten im Kampf).
 //
-// Aufbau: CrewWidget (Box, Platz, Laufschleife) + Figur (eine Eidechse samt
-// Blasen). Kampf-Animationen hängen sich später als weitere Figur-Methoden an.
+// Aufbau: CrewWidget (Box, Platz, Laufschleife, Duell, Boss) + Figur (eine
+// Eidechse samt Blasen, Lebensleiste, K.o.). Effekte (Zahlen, Funken, Banner)
+// liegen in einer eigenen Ebene über allen Figuren. Sperren (kampf/boss) fallen
+// auch im Fehlerfall und spätestens per Endzeit-Notbremse.
 //
 // props: { groesse } — Wunschgröße einer Eidechse in px (100–220).
 import { textMitStickern } from './sticker-text.js';
@@ -25,8 +31,8 @@ const GAME_KIND = 'crew';
 const STYLE_ID = 'bx-crew-style';
 
 // Kampf-Takt — spiegeln SCHRITT_MS / NACHLAUF_MS in crew-service.ts. Der Service
-// rechnet damit das Kampf-Ende aus; das Widget muss im selben Takt abspielen
-// (Task 8). Ändert sich dort etwas, muss es hier mit.
+// rechnet damit das Kampf-Ende aus; das Widget spielt im selben Takt ab
+// (kampfZeitplan). Ändert sich dort etwas, muss es hier mit.
 export const SCHRITT_MS = 1100;
 export const NACHLAUF_MS = 3000;
 
@@ -45,6 +51,45 @@ const TAKT_MS = 250;
 const BLASEN_LUECKE = 6;
 /** Tipp-Pünktchen, bevor der Text erscheint. */
 const TIPPEN_MS = 420;
+
+// Duell-Darstellung (Takt, keine Balance): Anlauf vor dem ersten Schritt. Der
+// letzte Schritt (1500 + (n−1)·1100 ms, Animation < 1100 ms) endet damit 1,5 s
+// vor dem Kampf-Ende des Service (n·1100 + 3000 ms).
+const ANLAUF_MS = 1500;
+/** Kommt kein `kampf-ende`, räumt das Widget so lange nach dem erwarteten Ende selbst auf. */
+const KAMPF_NOTBREMSE_MS = 4000;
+/** Kommt kein Boss-`ende`, wird der Boss so lange nach `endeUm` abgebaut. */
+const BOSS_NOTBREMSE_MS = 12000;
+/** Boss-Größe relativ zur Crew. */
+const BOSS_FAKTOR = 2.4;
+/** Takt der Boss-Uhr. */
+const BOSS_TAKT_MS = 250;
+/** K.o. aus einem Ereignis höchstens so lange anzeigen (falls bisUm kaputt ist). */
+const KO_MAX_MS = 15000;
+/** Dauer der Flutwelle über die Box. */
+const WELLE_MS = 1600;
+/** Flugzeit einer Kanonenkugel. */
+const KUGEL_MS = 700;
+
+// Anzeige der Perks (Namen wie PERKS in crew-regeln.ts, Farben der Pillen).
+const PERK_ANZEIGE = {
+  tarnung: { text: '🦎 Chamäleon-Tarnung', farbe: '#2a9d8f' },
+  peitsche: { text: '🌀 Schwanzpeitsche ×2', farbe: '#7b2cbf' },
+  zunge: { text: '👅 Zungenschnapper', farbe: '#e63946' },
+  sonnenbad: { text: '☀️ Sonnenbad', farbe: '#f4a261' },
+  panzer: { text: '🛡️ Panzerschuppen', farbe: '#118ab2' },
+};
+const BOSS_ANGRIFF = {
+  kanonensalve: '💣 Kanonensalve!',
+  flutwelle: '🌊 Flutwelle!',
+  schwanzfeger: '🌀 Schwanzfeger!',
+};
+const KOMIK = ['ZACK!', 'BAM!', 'WUMM!'];
+const FUNKE_SVG = '<svg viewBox="-60 -60 120 120" aria-hidden="true"><path d="M0-58L12-14 56-20 18 6 40 50 0 22-40 50-18 6-56-20-12-14Z" fill="#fff6b3" stroke="#ffb703" stroke-width="5" stroke-linejoin="round"/></svg>';
+const WELLE_SVG = '<svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="crew-welle-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ecae6"/><stop offset="1" stop-color="#1d4a78"/></linearGradient></defs>'
+  + '<path d="M0 100 L0 52 Q14 6 52 18 Q34 30 44 44 Q70 22 104 40 Q140 58 176 44 Q214 32 248 56 Q280 78 300 100Z" fill="url(#crew-welle-v)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>'
+  + '<path d="M18 40 Q30 26 46 30 M96 46 Q112 40 128 48 M190 42 Q206 38 222 46" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/></svg>';
+const KONFETTI_FARBEN = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#cdb4ff', '#fff'];
 
 // Paletten: hell, mittel, dunkel/Kontur, Bauch.
 const PALETTE = {
@@ -76,12 +121,14 @@ const CSS = `
 .crew-dreh { width:100%; height:100%; transition: transform .25s; }
 .crew-huelle { width:100%; height:100%; }
 .crew-fig svg { display:block; width:100%; height:100%; overflow:visible; }
-.crew-fig .schwanz { transform-box:view-box; transform-origin:62px 150px; animation: crew-wedeln 1.8s ease-in-out infinite; }
+.crew-fig .schwanz, .crew-boss .schwanz { transform-box:view-box; transform-origin:62px 150px; animation: crew-wedeln 1.8s ease-in-out infinite; }
 @keyframes crew-wedeln { 50% { transform: rotate(-9deg); } }
-.crew-fig .augen { transform-box:view-box; transform-origin:120px 86px; animation: crew-blinzeln 4.3s infinite; }
+.crew-fig .augen, .crew-boss .augen { transform-box:view-box; transform-origin:120px 86px; animation: crew-blinzeln 4.3s infinite;
+  animation-delay: var(--blinz, 0s); }
 @keyframes crew-blinzeln { 0%,93%,100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-.crew-fig .xaugen { display:none; }
-.crew-fig .zunge { opacity:0; stroke-dasharray:120; stroke-dashoffset:120; }
+.crew-fig .xaugen, .crew-boss .xaugen { display:none; }
+/* Zunge schnellt per scaleX aus dem Maul (nur transform/opacity). */
+.crew-fig .zunge, .crew-boss .zunge { opacity:0; transform-box:view-box; transform-origin:140px 114px; transform:scaleX(0); }
 .crew-geht .crew-huelle { animation: crew-hopsen .34s ease-in-out infinite alternate; }
 @keyframes crew-hopsen { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-6%) rotate(2deg); } }
 .crew-geht .fv { animation: crew-schritt .34s infinite alternate; }
@@ -148,6 +195,180 @@ const CSS = `
    Form über den Rand, also zurückholen. */
 html .bx-frameless .crew-blase, html .bx-frameless .crew-blase::before { border-color:#14213d !important; }
 html .bx-frameless .crew-schild { border-color:#ffffff30 !important; }
+
+/* ── Duell & Boss ─────────────────────────────────────────────────────────
+   Regel: Elemente, deren transform/opacity später per Klasse wechselt, laufen
+   OHNE Füllung (kein both/forwards). Reine Effekt-Elemente (Zahl, Funke …)
+   werden nach der Animation entfernt und dürfen forwards behalten. */
+.crew.crew-wackel { animation: crew-wackel .35s; }
+@keyframes crew-wackel { 20% { transform: translate(calc(var(--g) * -.05px), calc(var(--g) * .03px)); }
+  40% { transform: translate(calc(var(--g) * .045px), calc(var(--g) * -.04px)); }
+  60% { transform: translate(calc(var(--g) * -.03px), calc(var(--g) * .025px)); }
+  80% { transform: translate(calc(var(--g) * .025px), calc(var(--g) * -.012px)); } }
+.crew-fx-ebene { position:absolute; inset:0; z-index:2147483000; pointer-events:none; }
+.crew-fx { position:absolute; left:0; top:0; transform: translate(-50%,-50%); white-space:nowrap; line-height:1; }
+
+/* Lebensleiste über dem Namensschild: weißer Nachlauf-Balken (u) hinter der Füllung (i). */
+.crew-hp { position:absolute; left:50%; bottom:calc(100% + var(--schild) * 1px + 2px); width:calc(var(--g) * .8px);
+  height:max(6px, calc(var(--g) * .09px)); border-radius:99px; background:#0009; border:2px solid #fff4; overflow:hidden;
+  opacity:0; transform: translateX(-50%) scale(.6); transition: opacity .35s, transform .35s cubic-bezier(.3,1.6,.5,1); }
+.crew-kampf .crew-hp { opacity:1; transform: translateX(-50%) scale(1); }
+.crew-hp i, .crew-hp u { position:absolute; inset:0; transform-origin:0 50%; }
+.crew-hp u { background:#fff; transition: transform .9s .35s; }
+.crew-hp i { background:linear-gradient(#5ef0b6,#14b57f); transition: transform .45s; }
+.crew-hp.crew-niedrig i { background:linear-gradient(#ff8fa3,#e5383b); }
+html .bx-frameless .crew-hp { border-color:#fff4 !important; }
+
+/* Herausforderung: gekreuzte Säbel pulsieren über dem Herausgeforderten. */
+.crew-ruf { position:absolute; left:50%; bottom:calc(100% + var(--schild) * 1px + 4px); margin-left:calc(var(--g) * -.14px);
+  font-size:calc(var(--g) * .22px); line-height:1; animation: crew-ruf .7s ease-in-out infinite alternate; }
+@keyframes crew-ruf { from { transform: translateY(0) scale(.9) rotate(-6deg); } to { transform: translateY(-20%) scale(1.1) rotate(6deg); } }
+
+/* Kampf-Banner oben in der Box. */
+.crew-kbanner { position:absolute; left:50%; top:4px; display:flex; align-items:center; gap:.55em; max-width:calc(100% - 8px);
+  padding:.28em .9em .32em; border-radius:.65em; background:#14213df0; border:.09em solid #ffd16688; box-shadow:0 .2em 0 #0005;
+  font-size:calc(clamp(11px, var(--g) * .14px, 30px) * var(--bx-fs, 1)); line-height:1.15; white-space:nowrap;
+  opacity:0; transform: translate(-50%, -40%) scale(.7); transition: transform .6s cubic-bezier(.3,1.5,.5,1), opacity .4s; }
+.crew-kbanner.crew-da { opacity:1; transform: translate(-50%, 0) scale(1); }
+.crew-kb-seite { display:flex; flex-direction:column; align-items:center; min-width:0; }
+.crew-kb-zeile { display:flex; gap:.3em; align-items:baseline; min-width:0; max-width:100%; }
+.crew-kb-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.crew-kb-seite b { flex:none; color:#ffd166; }
+.crew-kb-seite small { font-size:.6em; color:#5ef0b6; }
+.crew-kb-vs { flex:none; font-size:1.35em; }
+.crew-kb-sieg { color:#ffd166; font-size:1.1em; overflow:hidden; text-overflow:ellipsis; }
+html .bx-frameless .crew-kbanner { border-color:#ffd16688 !important; }
+
+/* Kampf-Bewegungen der Hülle (Richtung folgt der Blickrichtung, weil die Hülle in .crew-dreh steckt). */
+.crew-fig.crew-ausfall .crew-huelle, .crew-boss.crew-ausfall .crew-huelle { animation: crew-ausfall .42s cubic-bezier(.5,0,.3,1.3); }
+@keyframes crew-ausfall { 30% { transform: translateX(-9%) scale(1.05,.95); } 60% { transform: translateX(44%) rotate(8deg); } }
+.crew-fig.crew-getroffen .crew-huelle, .crew-boss.crew-getroffen .crew-huelle { animation: crew-treffer .4s; }
+@keyframes crew-treffer { 20% { transform: translateX(-9%); filter: brightness(2.2) saturate(.3); } 45% { transform: translateX(6%); } 70% { transform: translateX(-3%); } }
+.crew-fig.crew-ausweichen .crew-huelle { animation: crew-ausw .8s; }
+@keyframes crew-ausw { 30%,70% { opacity:.18; transform: translateX(-25%) translateY(-6%); } }
+.crew-fig.crew-wirbel .crew-huelle { animation: crew-wirbel .6s; }
+@keyframes crew-wirbel { to { transform: rotate(360deg); } }
+.crew-fig.crew-heilt .crew-huelle { animation: crew-heilt .9s; }
+@keyframes crew-heilt { 40% { filter: brightness(1.4) drop-shadow(0 0 calc(var(--g) * .08px) #5ef0b6); transform: scale(1.06); } }
+.crew-fig.crew-sonne .crew-huelle { animation: crew-sonne 1s; }
+@keyframes crew-sonne { 40% { filter: brightness(1.5) sepia(.5) drop-shadow(0 0 calc(var(--g) * .12px) #ffd166); } }
+.crew-fig.crew-schwanken .crew-huelle { animation: crew-schwanken .9s ease-in-out; }
+@keyframes crew-schwanken { 20% { transform: rotate(-10deg) translateX(-6%); } 50% { transform: rotate(8deg) translateY(-8%); } 80% { transform: rotate(-4deg); } }
+.crew-fig.crew-geschleudert .crew-huelle { animation: crew-geschleudert .7s cubic-bezier(.3,1.4,.5,1); }
+@keyframes crew-geschleudert { 35% { transform: translate(-18%, -35%) rotate(-25deg); } 70% { transform: translate(-6%, 0) rotate(6deg); } }
+.crew-fig.crew-haeutung .crew-huelle { animation: crew-haeut 1.1s; }
+@keyframes crew-haeut { 30% { filter: brightness(3) drop-shadow(0 0 calc(var(--g) * .2px) #fff); transform: scale(1.25); } }
+.crew-fig .zunge.crew-raus { animation: crew-zunge .5s ease-in-out; }
+@keyframes crew-zunge { 0% { opacity:1; transform: scaleX(0); } 50% { opacity:1; transform: scaleX(1); } 100% { opacity:1; transform: scaleX(0); } }
+/* K.o.: umkippen (Keyframe endet auf dem Ruhewert, darum ohne Füllung), X-Augen, Sterne. */
+.crew-fig.crew-ko .crew-huelle, .crew-boss.crew-ko .crew-huelle { animation: crew-umkippen .5s cubic-bezier(.5,1.8,.5,1);
+  transform-origin:50% 50%; transform: rotate(-95deg) translate(-6%, 8%); }
+@keyframes crew-umkippen { from { transform: none; } to { transform: rotate(-95deg) translate(-6%, 8%); } }
+.crew-ko .augen { display:none; }
+.crew-fig.crew-ko .xaugen, .crew-boss.crew-ko .xaugen { display:block; }
+.crew-sterne { position:absolute; left:12%; top:52%; width:0; height:0; }
+.crew-sterne i { position:absolute; left:0; top:0; font-style:normal; font-size:calc(var(--g) * .15px); line-height:1;
+  animation: crew-kreisen 1s linear infinite; }
+.crew-sterne i:nth-child(2) { animation-delay:-.33s; }
+.crew-sterne i:nth-child(3) { animation-delay:-.66s; }
+@keyframes crew-kreisen { from { transform: rotate(0) translateX(calc(var(--g) * .17px)) rotate(0); }
+  to { transform: rotate(360deg) translateX(calc(var(--g) * .17px)) rotate(-360deg); } }
+
+/* Effekte (werden nach dem Abspielen entfernt). */
+.crew-zahl { font-size:calc(var(--g) * .27px * var(--bx-fs, 1)); color:#fff; -webkit-text-stroke:calc(var(--g) * .018px) #14213d; paint-order:stroke fill;
+  animation: crew-zahl 1.1s cubic-bezier(.2,1.2,.4,1) forwards; }
+.crew-zahl.crew-krit { font-size:calc(var(--g) * .42px * var(--bx-fs, 1)); color:#ffd166; }
+.crew-zahl.crew-heil { color:#5ef0b6; }
+.crew-zahl.crew-text { font-size:calc(var(--g) * .17px * var(--bx-fs, 1)); color:#bde0fe; }
+@keyframes crew-zahl { 0% { transform: translateY(0) scale(.3); opacity:1; } 20% { transform: translateY(calc(var(--g) * -.22px)) scale(1.2); opacity:1; }
+  70% { transform: translateY(calc(var(--g) * -.48px)) scale(1); opacity:1; } 100% { transform: translateY(calc(var(--g) * -.62px)) scale(1); opacity:0; } }
+.crew-zack { font-size:calc(var(--g) * .3px * var(--bx-fs, 1)); color:#fff; -webkit-text-stroke:calc(var(--g) * .024px) #e63946; paint-order:stroke fill;
+  animation: crew-zack .55s ease-out forwards; }
+@keyframes crew-zack { 0% { transform: rotate(-12deg) scale(0); opacity:1; } 40% { transform: rotate(-12deg) scale(1.3); opacity:1; }
+  75% { transform: rotate(-12deg) scale(1.05); opacity:1; } 100% { transform: rotate(-12deg) scale(1); opacity:0; } }
+.crew-funke { width:calc(var(--g) * .7px); height:calc(var(--g) * .7px); animation: crew-funke .45s ease-out forwards; }
+.crew-funke svg { display:block; width:100%; height:100%; }
+@keyframes crew-funke { from { transform: scale(.2) rotate(0); } to { transform: scale(1.5) rotate(40deg); opacity:0; } }
+.crew-perk { padding:.22em .7em .26em; border-radius:.55em; background:var(--pf, #7b2cbf); border:.11em solid #fff;
+  font-size:calc(var(--g) * .15px * var(--bx-fs, 1)); box-shadow:0 .22em 0 #0005; animation: crew-perk 1.5s cubic-bezier(.2,1.6,.4,1) forwards; }
+@keyframes crew-perk { 0% { transform: scale(0); } 15% { transform: scale(1.15); } 25%,80% { transform: scale(1); opacity:1; }
+  100% { transform: translateY(calc(var(--g) * -.2px)); opacity:0; } }
+.crew-ring { width:calc(var(--g) * .25px); height:calc(var(--g) * .25px); border-radius:50%; border:calc(var(--g) * .035px) solid #fff;
+  animation: crew-ring .8s ease-out forwards; }
+@keyframes crew-ring { to { transform: scale(8); opacity:0; } }
+.crew-splitter { width:calc(var(--g) * .1px); height:calc(var(--g) * .075px); border-radius:3px; background:var(--sf, #fff);
+  animation: crew-splitter 1s ease-out forwards; }
+@keyframes crew-splitter { to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity:0; } }
+.crew-lvlbanner { padding:.3em .8em .34em; border-radius:.5em; color:#14213d; background:linear-gradient(#ffe8a3,#ffd166);
+  border:.1em solid #fff; box-shadow:0 .2em 0 #0005; text-align:center; line-height:1.15;
+  font-size:calc(clamp(12px, var(--g) * .17px, 36px) * var(--bx-fs, 1)); animation: crew-perk 2.8s cubic-bezier(.2,1.6,.4,1) forwards; }
+.crew-lvlbanner small { display:block; font-size:.6em; color:#7b2cbf; }
+html .bx-frameless .crew-lvlbanner, html .bx-frameless .crew-perk { border-color:#fff !important; }
+
+/* ── Boss: Käpt'n ExE ── */
+.crew-bossbahn { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.crew-boss { position:absolute; left:0; bottom:0; width:calc(var(--bg) * 1px); height:calc(var(--bg) * 1px);
+  transition: opacity .8s ease; will-change: transform; }
+.crew-boss .crew-huelle { position:relative; }
+.crew-boss svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; }
+.crew-boss.crew-geht .crew-huelle { animation: crew-stapfen .5s ease-in-out infinite alternate; }
+@keyframes crew-stapfen { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-4%) rotate(3deg); } }
+.crew-boss.crew-feger .crew-huelle { animation: crew-feger .9s ease-in-out; }
+@keyframes crew-feger { 25% { transform: scaleX(-1) rotate(-6deg); } 50% { transform: scaleX(1) rotate(6deg); } 75% { transform: scaleX(-1); } }
+.crew-boss.crew-rueckstoss .crew-huelle { animation: crew-rueckstoss .45s ease-out; }
+@keyframes crew-rueckstoss { 25% { transform: translateX(-6%) scale(1.04,.96); } }
+.crew-boss.crew-lacht .crew-huelle { animation: crew-lachen .32s ease-in-out 6; }
+@keyframes crew-lachen { 50% { transform: translateY(-3%) rotate(3deg) scale(1.02,.98); } }
+.crew-boss.crew-boss-weg { opacity:0; }
+.crew-bossspruch { padding:.35em .7em .45em; border-radius:.9em; background:#fff; color:#5f3dc4; border:.14em solid #14213d;
+  font-size:calc(clamp(11px, var(--g) * .15px, 32px) * var(--bx-fs, 1)); box-shadow:0 .22em 0 #0003;
+  animation: crew-spruch 2.6s cubic-bezier(.2,1.7,.4,1) forwards; }
+@keyframes crew-spruch { 0% { transform: scale(0) rotate(6deg); } 12%,85% { transform: scale(1); opacity:1; } 100% { transform: translateY(-.6em) scale(.9); opacity:0; } }
+html .bx-frameless .crew-bossspruch { border-color:#14213d !important; }
+
+.crew-bossleiste { position:absolute; left:50%; top:4px; display:flex; align-items:center; gap:.5em; max-width:calc(100% - 8px);
+  padding:.25em .7em .3em; border-radius:.7em; background:#14213df0; border:.09em solid #cdb4ff88; box-shadow:0 .2em 0 #0005;
+  font-size:calc(clamp(11px, var(--g) * .13px, 28px) * var(--bx-fs, 1)); line-height:1.1; white-space:nowrap;
+  opacity:0; transform: translate(-50%, -40%) scale(.7); transition: transform .6s cubic-bezier(.3,1.5,.5,1), opacity .4s; }
+.crew-bossleiste.crew-da { opacity:1; transform: translate(-50%, 0) scale(1); }
+.crew-bl-name { flex:none; color:#cdb4ff; }
+.crew-bl-balken { position:relative; flex:1; min-width:3em; height:.8em; border-radius:99px; background:#0009; border:.1em solid #fff4; overflow:hidden; }
+.crew-bl-balken i, .crew-bl-balken u { position:absolute; inset:0; transform-origin:0 50%; }
+.crew-bl-balken u { background:#fff; transition: transform .9s .35s; }
+.crew-bl-balken i { background:linear-gradient(#ff8fa3,#c9184a); transition: transform .45s; }
+.crew-bl-pz { flex:none; color:#fff; min-width:2.6em; text-align:right; font-variant-numeric:tabular-nums; }
+.crew-bl-zeit { flex:none; color:#ffd166; font-variant-numeric:tabular-nums; }
+.crew-bossleiste.crew-knapp .crew-bl-zeit { color:#ff8fa3; }
+html .bx-frameless .crew-bossleiste { border-color:#cdb4ff88 !important; }
+html .bx-frameless .crew-bl-balken { border-color:#fff4 !important; }
+
+.crew-kugel { width:0; height:0; animation: crew-kugel-x .7s linear forwards; }
+.crew-kugel i { position:absolute; left:calc(var(--g) * -.08px); top:calc(var(--g) * -.08px); width:calc(var(--g) * .16px); height:calc(var(--g) * .16px);
+  border-radius:50%; background: radial-gradient(circle at 35% 30%, #8d99ae, #14213d 60%); box-shadow:0 0 0 2px #0006;
+  animation: crew-kugel-y .7s forwards; }
+@keyframes crew-kugel-x { to { transform: translateX(var(--dx)); } }
+@keyframes crew-kugel-y { 0% { transform: translateY(0); animation-timing-function: ease-out; }
+  45% { transform: translateY(var(--hoch)); animation-timing-function: ease-in; } 100% { transform: translateY(var(--dy)); } }
+.crew-knall { font-size:calc(var(--g) * .34px); animation: crew-knall .5s ease-out forwards; }
+@keyframes crew-knall { 0% { transform: scale(.2); } 40% { transform: scale(1.25); } 100% { transform: scale(1); opacity:0; } }
+.crew-welle { position:absolute; left:0; bottom:0; width:calc(var(--ww) * 1px); height:calc(var(--g) * .8px); z-index:2147482000; pointer-events:none;
+  transform: translateX(calc(var(--von) * 1px)); animation: crew-welle 1.6s linear forwards; }
+.crew-welle svg { display:block; width:100%; height:100%; }
+@keyframes crew-welle { 0% { transform: translateX(calc(var(--von) * 1px)); opacity:0; } 8% { opacity:.95; } 85% { opacity:.95; }
+  100% { transform: translateX(calc(var(--bis) * 1px)); opacity:0; } }
+.crew-wind { font-size:calc(var(--g) * .3px); animation: crew-wind .8s ease-out forwards; }
+@keyframes crew-wind { to { transform: translateX(calc(var(--g) * -1.6px)) scaleX(1.4); opacity:0; } }
+.crew-angriff { padding:.2em .7em .24em; border-radius:.55em; background:#5f3dc4; border:.11em solid #fff;
+  font-size:calc(var(--g) * .15px * var(--bx-fs, 1)); box-shadow:0 .22em 0 #0005; animation: crew-perk 1.6s cubic-bezier(.2,1.6,.4,1) forwards; }
+.crew-konfetti { width:calc(var(--g) * .07px); height:calc(var(--g) * .11px); border-radius:2px; background:var(--kf);
+  animation: crew-konfetti var(--kd, 2.6s) cubic-bezier(.3,.6,.6,1) var(--kv, 0s) both; }
+@keyframes crew-konfetti { 0% { transform: translate(0,0) rotate(0); opacity:1; } 85% { opacity:1; }
+  100% { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity:0; } }
+.crew-siegbanner { padding:.3em .9em .36em; border-radius:.55em; color:#14213d; background:linear-gradient(#ffe8a3,#ffd166);
+  border:.1em solid #fff; box-shadow:0 .22em 0 #0005; text-align:center; line-height:1.15;
+  font-size:calc(clamp(13px, var(--g) * .2px, 44px) * var(--bx-fs, 1)); animation: crew-perk 4.2s cubic-bezier(.2,1.6,.4,1) forwards; }
+.crew-siegbanner small { display:block; margin-top:.2em; font-size:.55em; color:#7b2cbf; }
+html .bx-frameless .crew-siegbanner, html .bx-frameless .crew-angriff { border-color:#fff !important; }
 `;
 
 function ensureStyle() {
@@ -251,9 +472,49 @@ export function eidechseSvg(farbe, hut, id) {
     + `<circle cx="150" cy="98" r="1.8" fill="${d}"/><circle cx="156" cy="97" r="1.8" fill="${d}"/>${hutSvg}</svg>`;
 }
 
+/**
+ * Wann welcher Duell-Schritt abgespielt wird (ms nach dem `kampf`-Ereignis):
+ * erst der Anlauf, dann SCHRITT_MS je Schritt — derselbe Takt, mit dem der
+ * Service das Kampf-Ende ausrechnet (`schritte.length × 1100 + 3000`).
+ * @returns {Array<{beiMs:number, schritt:object}>}
+ */
+export function kampfZeitplan(schritte) {
+  if (!Array.isArray(schritte)) return [];
+  return schritte.map((schritt, i) => ({ beiMs: ANLAUF_MS + i * SCHRITT_MS, schritt }));
+}
+
+/** Käpt'n-ExE-Ebene über der lila Eidechse: Mantel, großer Dreispitz, böse Augenbrauen. */
+function bossEbeneSvg() {
+  return '<svg viewBox="0 0 200 200" aria-hidden="true">'
+    // Mantel (hinten/links und vorn/rechts offen, Bauch bleibt sichtbar) + Knöpfe + Schulterstück
+    + '<path d="M72 118 Q50 138 50 174 L94 176 Q86 148 98 124 Z" fill="#9d1c3c" stroke="#5c0f24" stroke-width="3.5" stroke-linejoin="round"/>'
+    + '<path d="M124 121 Q142 128 147 150 Q150 164 146 176 L124 176 Q130 150 124 121 Z" fill="#9d1c3c" stroke="#5c0f24" stroke-width="3.5" stroke-linejoin="round"/>'
+    + '<path d="M70 120 Q100 134 132 121" fill="none" stroke="#ffd166" stroke-width="4.5" stroke-linecap="round"/>'
+    + '<circle cx="90" cy="140" r="3.4" fill="#ffd166" stroke="#a8681a" stroke-width="1.5"/><circle cx="88" cy="155" r="3.4" fill="#ffd166" stroke="#a8681a" stroke-width="1.5"/><circle cx="88" cy="169" r="3.4" fill="#ffd166" stroke="#a8681a" stroke-width="1.5"/>'
+    + '<ellipse cx="70" cy="123" rx="15" ry="6.5" fill="#ffd166" stroke="#a8681a" stroke-width="2.5"/>'
+    + '<path d="M58 127 v7 M64 128 v8 M70 129 v8 M76 128 v8 M82 127 v7" stroke="#ffd166" stroke-width="2.5" stroke-linecap="round"/>'
+    // böse Augenbrauen
+    + '<path d="M82 64 L113 76 M159 62 L128 75" stroke="#2a1460" stroke-width="8" stroke-linecap="round"/>'
+    // großer Dreispitz mit Feder und Totenkopf
+    + '<path d="M150 22 Q178 -6 198 2 Q182 10 162 30 Z" fill="#ef476f" stroke="#9d1c3c" stroke-width="2.5" stroke-linejoin="round"/>'
+    + '<path d="M38 62 Q50 20 90 16 Q118 -8 148 16 Q188 20 196 62 Q164 44 118 46 Q72 44 38 62Z" fill="#1b1b2f" stroke="#000" stroke-width="3.5" stroke-linejoin="round"/>'
+    + '<path d="M46 56 Q80 36 118 38 Q158 36 188 56" fill="none" stroke="#ffd166" stroke-width="5" stroke-linecap="round"/>'
+    + '<path d="M105 39 L131 15 M131 39 L105 15" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>'
+    + '<circle cx="118" cy="25" r="9" fill="#fff"/><circle cx="114.5" cy="24" r="2.2" fill="#1b1b2f"/><circle cx="121.5" cy="24" r="2.2" fill="#1b1b2f"/>'
+    + '<path d="M115 31 h6" stroke="#1b1b2f" stroke-width="1.6"/>'
+    + '</svg>';
+}
+
 // ── Eine Figur ────────────────────────────────────────────────────────────
 
 let svgZaehler = 0;
+
+function el(tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text != null) e.textContent = text;
+  return e;
+}
 
 class Figur {
   constructor(crew, info) {
@@ -272,6 +533,8 @@ class Figur {
 
     const el = this.el = document.createElement('div');
     el.className = 'crew-fig crew-atmet';
+    // Jede blinzelt im eigenen Takt (sonst alle gleichzeitig, weil zugleich erzeugt).
+    el.style.setProperty('--blinz', `${(-Math.random() * 4.3).toFixed(2)}s`);
     this.blasen = document.createElement('div'); this.blasen.className = 'crew-blasen';
     this.xp = document.createElement('div'); this.xp.className = 'crew-xp';
     this.xpI = document.createElement('i'); this.xpI.className = 'crew-xp-i';
@@ -565,6 +828,79 @@ class Figur {
     this.el.classList.add('crew-geht-weg');
     this.crew.nach(900, () => this.el.remove());
   }
+
+  // ── Kampf ──
+  /** Lebensleiste einblenden (Element entsteht beim ersten Kampf). */
+  hpZeigen(prozent = 100) {
+    if (!this.hp) {
+      this.hp = document.createElement('div'); this.hp.className = 'crew-hp';
+      this.hpU = document.createElement('u'); this.hpU.className = 'crew-hp-u';
+      this.hpI = document.createElement('i'); this.hpI.className = 'crew-hp-i';
+      this.hp.appendChild(this.hpU); this.hp.appendChild(this.hpI);
+      this.el.appendChild(this.hp);
+    }
+    this.setzeHp(prozent);
+    this.el.classList.add('crew-kampf');
+  }
+
+  hpWeg() {
+    this.el.classList.remove('crew-kampf');
+  }
+
+  /** Füllung springt, der weiße Nachlauf-Balken folgt verzögert (CSS-Übergang). */
+  setzeHp(prozent) {
+    if (!this.hp) return;
+    const p = Math.max(0, Math.min(100, Number(prozent) || 0));
+    const s = `scaleX(${Math.round(p * 10) / 1000})`;
+    this.hpI.style.transform = s;
+    this.hpU.style.transform = s;
+    this.hp.classList.toggle('crew-niedrig', p < 35);
+  }
+
+  /** Umkippen bis `bisUm` (X-Augen + kreisende Sterne). Späteres koAn verlängert/verkürzt. */
+  koAn(bisUm) {
+    const jetzt = Date.now();
+    this.koBis = Math.min(Number(bisUm) || 0, jetzt + KO_MAX_MS);
+    if (this.koBis <= jetzt) { this.koAus(); return; }
+    this.anhalten();
+    if (!this.el.classList.contains('crew-ko')) {
+      this.el.classList.add('crew-ko');
+      const st = this.sterne = document.createElement('div'); st.className = 'crew-sterne';
+      for (const z of ['⭐', '💫', '⭐']) { const i = document.createElement('i'); i.textContent = z; st.appendChild(i); }
+      this.dreh.appendChild(st);
+    }
+    this.crew.nach(this.koBis - jetzt + 20, () => { if (Date.now() >= this.koBis) this.koAus(); });
+  }
+
+  koAus() {
+    this.koBis = 0;
+    this.el.classList.remove('crew-ko');
+    if (this.sterne) { this.sterne.remove(); this.sterne = null; }
+  }
+
+  istKo() {
+    return this.el.classList.contains('crew-ko');
+  }
+
+  zungeRaus() {
+    const z = this.huelle.querySelector('.zunge');
+    if (!z) return;
+    z.classList.remove('crew-raus');
+    void this.el.offsetWidth;
+    z.classList.add('crew-raus');
+    this.crew.nach(550, () => z.classList.remove('crew-raus'));
+  }
+
+  /** ⚔️ über dem Kopf, solange eine Herausforderung offen ist. */
+  rufZeigen() {
+    if (this.ruf) return;
+    this.ruf = document.createElement('div'); this.ruf.className = 'crew-ruf'; this.ruf.textContent = '⚔️';
+    this.el.appendChild(this.ruf);
+  }
+
+  rufWeg() {
+    if (this.ruf) { this.ruf.remove(); this.ruf = null; }
+  }
 }
 
 // ── Widget ────────────────────────────────────────────────────────────────
@@ -609,6 +945,13 @@ export default class CrewWidget {
     // Eigene Schrift nur, wenn der Nutzer keine gewählt hat (sonst greift seine).
     if (!this.p.fontFamily) this.el.style.setProperty('--bx-font-display', "'Baloo 2', 'Lilita One', system-ui, sans-serif");
     root.appendChild(this.el);
+    // Effekt-Ebene (Zahlen, Funken, Banner) über allen Figuren.
+    this.fxEbene = document.createElement('div');
+    this.fxEbene.className = 'crew-fx-ebene';
+    this.el.appendChild(this.fxEbene);
+    this.kampf = null;     // laufendes Duell (Sperre)
+    this.boss = null;      // laufender Boss-Kampf (Sperre)
+    this.herausf = null;   // offene Herausforderung
 
     if (typeof ResizeObserver !== 'undefined') {
       this.ro = new ResizeObserver(() => this.sicher(() => this.boxGeaendert()));
@@ -669,12 +1012,13 @@ export default class CrewWidget {
     const schild = this.g * 0.06 + schildH + 2;
     this.luft = Math.max(0, this.H - this.g - schild);
     this.el.style.setProperty('--g', String(this.g));
+    this.schildPx = schild;
     this.el.style.setProperty('--schild', String(Math.round(schild)));
     this.el.style.setProperty('--luft', String(Math.round(this.luft)));
     // Die zuletzt Aktiven bleiben an Deck, der Rest geht unter Deck.
     const reihe = [...da].sort((a, b) => b.aktivUm - a.aktivUm);
     reihe.forEach((f, i) => f.el.classList.toggle('crew-unterdeck', i >= sichtbar));
-    const maxX = Math.max(RAND, this.W - this.g - RAND);
+    const maxX = this.deckMaxX();
     for (const f of da) {
       const x = f.aktuellX();
       if (x > maxX || x < RAND) f.setzeX(Math.max(RAND, Math.min(x, maxX)));
@@ -690,10 +1034,11 @@ export default class CrewWidget {
     if (this.stand && this.standNr !== this.abgeglichenNr) {
       if (!this.messen()) return;
       this.abgeglichenNr = this.standNr;
-      this.abgleichen(this.stand.figuren);
+      this.standNachziehen(this.stand);
       if (this.aktiv) this.laufStarten();
       return;
     }
+    if (this.boss && !this.boss.el) this.bossBauen(true);
     this.anordnen();
     this.blasenNeuPlatzieren();
   }
@@ -727,7 +1072,7 @@ export default class CrewWidget {
     if (!this.anordnen()) return;
     // Neue Figuren: erster Aufbau gleichmäßig verteilt, später zufällig + Aufploppen.
     const ersterAufbau = neue.length === this.figuren.size;
-    const maxX = Math.max(RAND, this.W - this.g - RAND);
+    const maxX = this.deckMaxX();
     neue.forEach((f, i) => {
       const x = ersterAufbau
         ? RAND + ((i + 0.5) / neue.length) * (maxX - RAND) + (Math.random() - 0.5) * this.g * 0.3
@@ -761,13 +1106,13 @@ export default class CrewWidget {
     try {
       if (!this.W || !this.H) { if (!this.anordnen()) { this.laufStarten(); return; } }
       const jetzt = Date.now();
-      const maxX = Math.max(RAND, this.W - this.g - RAND);
+      const maxX = this.deckMaxX();
       for (const f of this.figuren.values()) {
         if (f.weg || f.el.classList.contains('crew-unterdeck')) continue;
         if (f.gehtBis && jetzt >= f.gehtBis) {
           f.setzeX(f.x);
           f.ruheBis = jetzt + 1200 + Math.random() * 2600;
-        } else if (!f.gehtBis && jetzt >= f.ruheBis && jetzt >= f.redetBis && !f.gesperrt) {
+        } else if (!f.gehtBis && jetzt >= f.ruheBis && jetzt >= f.redetBis && !f.gesperrt && !(f.koBis > jetzt)) {
           const ziel = this.freiesZiel(f, maxX);
           f.gehZu(ziel, this.g * (0.7 + Math.random() * 0.4));
           if (!f.gehtBis) f.ruheBis = jetzt + 800;
@@ -782,19 +1127,40 @@ export default class CrewWidget {
     this.laufStarten();
   }
 
-  /** Zufälliges Laufziel, möglichst weit weg von den anderen (wenig Gedränge). */
+  /** Zufälliges Laufziel, möglichst weit weg von den anderen (wenig Gedränge),
+   *  nie in eine Sperrzone (Duell-Arena) oder durch sie hindurch. Findet sich
+   *  nichts, bleibt sie stehen. */
   freiesZiel(f, maxX) {
     const andere = [...this.figuren.values()]
       .filter((o) => o !== f && !o.weg && !o.el.classList.contains('crew-unterdeck'))
       .map((o) => o.x);
-    let bestes = RAND + Math.random() * (maxX - RAND);
+    const zonen = this.sperrZonen();
+    const von = f.aktuellX();
+    // Weder in der Zone stehen noch quer durch sie hindurchlaufen.
+    const frei = (x) => !zonen.some(([l, r]) => (x + this.g > l && x < r)
+      || (von + this.g <= l && x >= r) || (von >= r && x + this.g <= l));
+    let bestes = null;
     let abstand = -1;
-    for (let i = 0; i < 6; i++) {
-      const x = RAND + Math.random() * (maxX - RAND);
+    for (let i = 0; i < 10; i++) {
+      const x = RAND + Math.random() * Math.max(0, maxX - RAND);
+      if (!frei(x)) continue;
       const naechste = andere.length ? Math.min(...andere.map((o) => Math.abs(o - x))) : Infinity;
       if (naechste > abstand) { abstand = naechste; bestes = x; }
     }
-    return bestes;
+    return bestes ?? f.x;
+  }
+
+  /** Rechter Rand fürs Laufen: steht der Boss an Deck, bleibt die Crew links von ihm. */
+  deckMaxX() {
+    const max = Math.max(RAND, this.W - this.g - RAND);
+    const b = this.boss;
+    if (!b || !b.bg) return max;
+    return Math.max(RAND, Math.min(max, b.x + b.bg * 0.12 - this.g * 0.85));
+  }
+
+  /** Bereiche [links, rechts], in die gerade niemand hineinlaufen soll. */
+  sperrZonen() {
+    return this.kampf && this.kampf.zone ? [this.kampf.zone] : [];
   }
 
   // ── Vorschau ──
@@ -831,6 +1197,841 @@ export default class CrewWidget {
     this.figuren.clear();
   }
 
+  // ── Effekte ──
+  /** Figur mit dieser ID, falls an Deck. */
+  fig(id) {
+    if (typeof id !== 'string') return null;
+    const f = this.figuren.get(id);
+    return f && !f.weg ? f : null;
+  }
+
+  /**
+   * Effekt-Element mittig auf (x, y) in der Box, nach `ms` wieder weg.
+   * Standard: so verschoben, dass es ganz in der Box bleibt. Inhalt ist Text
+   * (textContent) oder eine Liste fertiger Knoten; `opts.html` nur für feste SVGs.
+   */
+  fx(klasse, inhalt, x, y, ms, opts = {}) {
+    if (!this.W || !this.H || !this.fxEbene) return null;
+    const aussen = el('div', 'crew-fx');
+    const d = el('div', klasse);
+    if (opts.html) d.innerHTML = opts.html;
+    else if (Array.isArray(inhalt)) for (const k of inhalt) d.appendChild(k);
+    else if (inhalt) d.textContent = String(inhalt);
+    aussen.appendChild(d);
+    this.fxEbene.appendChild(aussen);
+    let px = x;
+    let py = y;
+    if (opts.klemmen !== false) {
+      const w = Number(aussen.offsetWidth) || 0;
+      const h = Number(aussen.offsetHeight) || 0;
+      if (opts.rechts) px = x - w / 2;
+      px = w > this.W - 2 * RAND ? this.W / 2 : Math.max(RAND + w / 2, Math.min(this.W - RAND - w / 2, px));
+      py = h > this.H - 2 * RAND ? this.H / 2 : Math.max(RAND + h / 2, Math.min(this.H - RAND - h / 2, py));
+    }
+    aussen.style.left = `${Math.round(px)}px`;
+    aussen.style.top = `${Math.round(py)}px`;
+    this.nach(ms, () => aussen.remove());
+    return d;
+  }
+
+  kopfX(f) { return f.aktuellX() + this.g / 2; }
+
+  /** Schwebender Text über dem Kopf (+XP, AUSGEWICHEN!). */
+  fxText(f, text, ms = 1300) {
+    return this.fx('crew-zahl crew-text', text, this.kopfX(f), this.H - this.g * 0.95, ms);
+  }
+
+  /** Perk-Pille über Namensschild und Lebensleiste. */
+  pille(f, text, farbe, ms = 1500) {
+    const g = this.g;
+    const ueberLeiste = this.H - g - (this.schildPx || 0) - Math.max(6, g * 0.09) - 6;
+    const d = this.fx('crew-perk', text, this.kopfX(f), ueberLeiste - g * 0.13, ms);
+    if (d) d.style.setProperty('--pf', farbe);
+    return d;
+  }
+
+  /** Bildwackeln — nur die Crew-Ebene in der Box, nie das ganze Overlay. */
+  wackeln() {
+    this.el.classList.remove('crew-wackel');
+    void this.el.offsetWidth;
+    this.el.classList.add('crew-wackel');
+    this.nach(400, () => this.el.classList.remove('crew-wackel'));
+  }
+
+  /** Treffer an einer Figur: Sternfunke, Comic-Wort, Schadenszahl (Krit groß + Wackeln). */
+  einschlag(f, richtung, wert, krit) {
+    const g = this.g;
+    const x = this.kopfX(f) - richtung * g * 0.18;
+    this.fx('crew-funke', '', x, this.H - g * 0.45, 500, { html: FUNKE_SVG, klemmen: false });
+    this.fx('crew-zack', krit ? 'KRITISCH!' : KOMIK[Math.floor(Math.random() * KOMIK.length)], x - richtung * g * 0.38, this.H - g * 0.95, 600);
+    f.klasse('crew-getroffen', 420);
+    this.fx(`crew-zahl${krit ? ' crew-krit' : ''}`, `-${wert}`, this.kopfX(f) + richtung * g * 0.15, this.H - g * 0.7, 1100);
+    if (krit) this.wackeln();
+  }
+
+  // ── Herausforderung ──
+  herausforderung(p) {
+    this.herausforderungWeg();
+    const fa = this.fig(p.a);
+    const fb = this.fig(p.b);
+    if (!fa || !fb || fa === fb) return;
+    const jetzt = Date.now();
+    this.figurNachVorn(fa); this.figurNachVorn(fb);
+    fa.anhalten(); fb.anhalten();
+    fa.schau(fb.x >= fa.x ? 1 : -1);
+    fb.schau(-fa.blick);
+    fa.ruheBis = Math.max(fa.ruheBis, jetzt + 2500);
+    fb.ruheBis = Math.max(fb.ruheBis, jetzt + 2500);
+    fb.rufZeigen();
+    const bis = Number(p.bisUm);
+    const ms = Number.isFinite(bis) ? Math.max(500, Math.min(35000, bis - jetzt)) : 30000;
+    const t = this.nach(ms, () => { if (this.herausf && this.herausf.timer === t) this.herausforderungWeg(); });
+    this.herausf = { fb, timer: t };
+  }
+
+  herausforderungWeg() {
+    const h = this.herausf;
+    if (!h) return;
+    this.herausf = null;
+    clearTimeout(h.timer); this.timers.delete(h.timer);
+    h.fb.rufWeg();
+  }
+
+  // ── Duell ──
+  get kampfLaeuft() { return !!this.kampf; }
+
+  /** Timer, der nur im laufenden Duell feuert. Wirft der Rumpf, fällt die Sperre sofort. */
+  kampfNach(ms, f) {
+    const k = this.kampf;
+    if (!k) return;
+    const t = this.nach(ms, () => {
+      k.timers.delete(t);
+      if (this.kampf !== k) return;
+      try { f(); } catch (err) {
+        console.warn('[crew-eidechsen] Duell abgebrochen:', err && err.message ? err.message : err);
+        this.kampfAufraeumen();
+      }
+    });
+    k.timers.add(t);
+  }
+
+  kampfStarten(p) {
+    const e = p.ergebnis && typeof p.ergebnis === 'object' ? p.ergebnis : null;
+    if (typeof p.a !== 'string' || typeof p.b !== 'string' || !e) return;
+    this.kampfAufraeumen();
+    this.herausforderungWeg();
+    const schritte = Array.isArray(e.schritte) ? e.schritte : [];
+    const k = this.kampf = { a: p.a, b: p.b, timers: new Set(), hp: {}, max: {}, sieger: e.sieger, verlierer: e.verlierer, underdog: null, zone: null };
+    // Notbremse: Kommt kein kampf-ende, fällt die Sperre trotzdem.
+    k.notbremse = this.nach(schritte.length * SCHRITT_MS + NACHLAUF_MS + KAMPF_NOTBREMSE_MS, () => {
+      if (this.kampf === k) this.kampfAufraeumen();
+    });
+    try {
+      const start = e.lebenStart && typeof e.lebenStart === 'object' ? e.lebenStart : {};
+      for (const id of [p.a, p.b]) {
+        const v = Number(start[id]);
+        k.max[id] = v > 0 ? v : 100;
+        k.hp[id] = k.max[id];
+      }
+      const u = e.underdog;
+      if (u && typeof u.id === 'string' && Number(u.bonus) > 0) k.underdog = { id: u.id, prozent: Math.round(Number(u.bonus) * 100) };
+      const infos = Array.isArray(p.figuren) ? p.figuren.filter((o) => o && typeof o.id === 'string') : [];
+      this.kampfAufstellen(k, infos, false);
+      for (const { beiMs, schritt } of kampfZeitplan(schritte)) this.kampfNach(beiMs, () => this.kampfSchritt(schritt));
+    } catch (err) {
+      console.warn('[crew-eidechsen] Duell nicht gestartet:', err && err.message ? err.message : err);
+      this.kampfAufraeumen();
+    }
+  }
+
+  /** Overlay neu geladen mitten im Duell: beide stehen sich gegenüber, bis der Stand es beendet. */
+  kampfStandZeigen(sk) {
+    const k = this.kampf = { a: sk.a, b: sk.b, timers: new Set(), hp: {}, max: {}, underdog: null, zone: null, nurStand: true };
+    k.notbremse = this.nach(60 * SCHRITT_MS + NACHLAUF_MS + KAMPF_NOTBREMSE_MS, () => {
+      if (this.kampf === k) this.kampfAufraeumen();
+    });
+    try { this.kampfAufstellen(k, [], true); } catch (err) {
+      console.warn('[crew-eidechsen] Duell-Stand nicht gezeigt:', err && err.message ? err.message : err);
+      this.kampfAufraeumen();
+    }
+  }
+
+  kaempferInfo(id, infos) {
+    const f = this.figuren.get(id);
+    const i = f ? f.info : infos.find((o) => o.id === id);
+    return { name: i && typeof i.name === 'string' && i.name ? i.name : 'Matrose', level: i && Number.isFinite(Number(i.level)) ? Number(i.level) : 1 };
+  }
+
+  /** Banner zeigen, beide aufeinander zulaufen lassen, Zuschauer aus der Arena schieben. */
+  kampfAufstellen(k, infos, nurStand) {
+    const fa = this.fig(k.a);
+    const fb = this.fig(k.b);
+    for (const f of [fa, fb]) if (f) { f.gesperrt = true; this.figurNachVorn(f); f.anhalten(); }
+    // Wer links steht, bleibt links (niemand läuft durch den anderen hindurch).
+    let [links, rechts, idL, idR] = [fa, fb, k.a, k.b];
+    if (fa && fb && fb.aktuellX() < fa.aktuellX()) [links, rechts, idL, idR] = [fb, fa, k.b, k.a];
+    this.bannerZeigen(this.kaempferInfo(idL, infos), idL, this.kaempferInfo(idR, infos), idR, k.underdog);
+    if (!this.W || (!fa && !fb)) return;
+    const g = this.g;
+    const maxX = this.deckMaxX();
+    const abstand = g * 1.45;
+    let lx;
+    let rx;
+    if (links && rechts) {
+      const mitte = (links.aktuellX() + rechts.aktuellX()) / 2;
+      lx = Math.max(RAND, Math.min(mitte - abstand / 2, Math.max(RAND, maxX - abstand)));
+      rx = Math.min(maxX, lx + abstand);
+    } else {
+      lx = rx = (links || rechts).aktuellX();
+    }
+    k.zone = [lx - g * 0.15, rx + g * 1.15];
+    const hin = (f, x, blick) => {
+      if (!f) return;
+      const weite = Math.abs(x - f.aktuellX());
+      if (weite >= 2) f.gehZu(x, Math.max(g, weite / 0.95));
+      this.kampfNach(1000, () => {
+        f.setzeX(x);
+        f.schau(links && rechts ? blick : f.blick);
+        if (!nurStand) f.hpZeigen(100);
+      });
+    };
+    hin(links, lx, 1);
+    hin(rechts, rx, -1);
+    this.arenaRaeumen(k, maxX);
+  }
+
+  /** Zuschauer in der Arena gehen an eine freie Stelle (außerhalb der Zone, weg von Nachbarn). */
+  arenaRaeumen(k, maxX) {
+    const [l, r] = k.zone;
+    const g = this.g;
+    const jetzt = Date.now();
+    for (const o of this.figuren.values()) {
+      if (o.weg || o.gesperrt || o.id === k.a || o.id === k.b || o.el.classList.contains('crew-unterdeck')) continue;
+      const x = o.aktuellX();
+      if (!(x + g > l && x < r)) continue;
+      const ziel = this.freiesZiel(o, maxX);
+      if (ziel === o.x) continue;
+      o.gehZu(ziel, g * 1.3);
+      o.ruheBis = jetzt + 2500;
+    }
+  }
+
+  bannerZeigen(l, idL, r, idR, underdog) {
+    this.bannerWeg(true);
+    if (!this.fxEbene) return;
+    const b = el('div', 'crew-kbanner');
+    const seite = (info, id) => {
+      const s = el('span', 'crew-kb-seite');
+      const z = el('span', 'crew-kb-zeile');
+      z.appendChild(el('span', 'crew-kb-name', info.name));
+      z.appendChild(el('b', null, `Lvl ${info.level}`));
+      s.appendChild(z);
+      if (underdog && underdog.id === id) s.appendChild(el('small', null, `Underdog-Bonus +${underdog.prozent} % 💪`));
+      return s;
+    };
+    b.appendChild(seite(l, idL));
+    b.appendChild(el('span', 'crew-kb-vs', '⚔️'));
+    b.appendChild(seite(r, idR));
+    this.fxEbene.appendChild(b);
+    void b.offsetWidth;
+    b.classList.add('crew-da');
+    this.kbanner = b;
+  }
+
+  /** Banner zeigt kurz den Sieger, dann blendet es aus. */
+  bannerSieg(name) {
+    const b = this.kbanner;
+    if (!b) return;
+    b.innerHTML = '';
+    b.appendChild(el('span', 'crew-kb-sieg', `🏆 ${name} siegt!`));
+    this.nach(1500, () => { if (this.kbanner === b) this.bannerWeg(); });
+  }
+
+  bannerWeg(sofort = false) {
+    const b = this.kbanner;
+    if (!b) return;
+    this.kbanner = null;
+    if (sofort) { b.remove(); return; }
+    b.classList.remove('crew-da');
+    this.nach(650, () => b.remove());
+  }
+
+  kampfSchritt(s) {
+    if (!s || typeof s !== 'object') return;
+    switch (s.art) {
+      case 'treffer':
+      case 'krit':
+        this.kampfTreffer(s, s.art === 'krit');
+        break;
+      case 'ausweichen':
+        this.kampfAusweichen(s);
+        break;
+      case 'perk':
+        this.kampfPerk(s);
+        break;
+      case 'heilung':
+        this.kampfHeilung(s);
+        break;
+      case 'ko': {
+        const f = this.fig(s.wer);
+        if (f) f.koAn(Date.now() + KO_MAX_MS); // kampf-ende verkürzt es
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /** Angreifer macht einen Ausfallschritt; Richtung zum Ziel. */
+  ausfall(von, an) {
+    const r = an.aktuellX() >= von.aktuellX() ? 1 : -1;
+    von.schau(r);
+    von.klasse('crew-ausfall', 450);
+    return r;
+  }
+
+  kampfTreffer(s, krit) {
+    const k = this.kampf;
+    const an = this.fig(s.an);
+    if (!an) return;
+    const von = this.fig(s.von);
+    let richtung = 1;
+    if (von && von !== an) {
+      if (k.underdog && k.underdog.id === s.von && !k.underdogGezeigt) {
+        k.underdogGezeigt = true;
+        this.pille(von, `💪 Underdog +${k.underdog.prozent} %`, '#118ab2');
+      }
+      richtung = this.ausfall(von, an);
+    }
+    this.kampfNach(von ? 220 : 0, () => {
+      const max = k.max[s.an] || 100;
+      const wert = Math.max(0, Math.round(Number(s.wert) || 0));
+      const leben = Number.isFinite(Number(s.lebenAn)) ? Number(s.lebenAn) : Math.max(0, (k.hp[s.an] ?? max) - wert);
+      k.hp[s.an] = leben;
+      this.einschlag(an, richtung, wert, krit);
+      an.setzeHp((leben / max) * 100);
+    });
+  }
+
+  kampfAusweichen(s) {
+    const an = this.fig(s.an);
+    if (!an) return;
+    const von = this.fig(s.von);
+    if (von && von !== an) this.ausfall(von, an);
+    this.kampfNach(von ? 220 : 0, () => {
+      an.klasse('crew-ausweichen', 800);
+      this.fxText(an, 'AUSGEWICHEN!', 1100);
+    });
+  }
+
+  kampfPerk(s) {
+    const f = this.fig(s.wer);
+    const perk = Object.prototype.hasOwnProperty.call(PERK_ANZEIGE, s.perk) ? PERK_ANZEIGE[s.perk] : null;
+    if (!f || !perk) return;
+    this.pille(f, perk.text, perk.farbe);
+    if (s.perk === 'peitsche') f.klasse('crew-wirbel', 650);
+    else if (s.perk === 'zunge') f.zungeRaus();
+    else if (s.perk === 'sonnenbad') f.klasse('crew-sonne', 1000);
+  }
+
+  /** Angezeigt wird, was wirklich dazukam (Leben vorher → nachher), nicht der Nennwert. */
+  kampfHeilung(s) {
+    const k = this.kampf;
+    const f = this.fig(s.wer);
+    if (!f) return;
+    const max = k.max[s.wer] || 100;
+    const vorher = k.hp[s.wer] ?? max;
+    const leben = Number.isFinite(Number(s.leben)) ? Number(s.leben) : Math.min(max, vorher + (Number(s.wert) || 0));
+    const plus = Math.round(leben - vorher);
+    k.hp[s.wer] = leben;
+    f.setzeHp((leben / max) * 100);
+    if (plus > 0) {
+      this.fx('crew-zahl crew-heil', `+${plus}`, this.kopfX(f), this.H - this.g * 0.7, 1100);
+      f.klasse('crew-heilt', 900);
+    }
+  }
+
+  kampfEnde(p) {
+    const k = this.kampf;
+    const sieger = typeof p.sieger === 'string' ? p.sieger : k && k.sieger;
+    const verlierer = typeof p.verlierer === 'string' ? p.verlierer : k && k.verlierer;
+    this.kampfAufraeumen(true);
+    const xp = p.xp && typeof p.xp === 'object' ? p.xp : {};
+    const jetzt = Date.now();
+    const fs = this.fig(sieger);
+    const fv = this.fig(verlierer);
+    if (fs) {
+      if (fs.istKo()) fs.koAus();
+      fs.klasse('crew-jubel', 1400);
+      const n = Number(xp[sieger]);
+      if (n > 0) this.fxText(fs, `+${n} XP`);
+      fs.haeutungAb = jetzt + 2000;
+      this.bannerSieg(fs.info.name);
+    } else {
+      this.bannerWeg();
+    }
+    if (fv) {
+      if (fv.istKo()) fv.koAn(jetzt + 2200);
+      const n = Number(xp[verlierer]);
+      if (n > 0) this.fx('crew-zahl crew-text', `+${n} XP fürs Mitkämpfen`, this.kopfX(fv), this.H - this.g * 0.75, 1300);
+      fv.haeutungAb = jetzt + 2000;
+    }
+  }
+
+  /** Sperre lösen. `sanft` (normales Ende): Banner und K.o. bleiben kurz stehen. */
+  kampfAufraeumen(sanft = false) {
+    const k = this.kampf;
+    if (!k) return;
+    this.kampf = null;
+    for (const t of k.timers) { clearTimeout(t); this.timers.delete(t); }
+    clearTimeout(k.notbremse); this.timers.delete(k.notbremse);
+    if (!sanft) this.bannerWeg();
+    const jetzt = Date.now();
+    for (const id of [k.a, k.b]) {
+      const f = this.figuren.get(id);
+      if (!f) continue;
+      f.gesperrt = false;
+      f.hpWeg();
+      f.ruheBis = jetzt + 1500 + Math.random() * 1500;
+      if (!sanft && f.istKo()) f.koAus();
+    }
+  }
+
+  // ── Level-Aufstieg = Häutung ──
+  levelAufstieg(f, p) {
+    const level = Number(p.level);
+    if (!Number.isFinite(level)) return;
+    const zeigen = () => {
+      f.aktualisieren({ ...f.info, level, titel: p.titel ?? f.info.titel });
+      this.haeutung(f, level, p);
+    };
+    const warte = (f.haeutungAb || 0) - Date.now();
+    if (warte > 0) this.nach(warte, () => { if (!f.weg) zeigen(); });
+    else zeigen();
+  }
+
+  haeutung(f, level, p) {
+    if (!this.W) return;
+    const g = this.g;
+    f.klasse('crew-haeutung', 1100);
+    const x = this.kopfX(f);
+    const y = this.H - g * 0.45;
+    this.fx('crew-ring', '', x, y, 800, { klemmen: false });
+    const farben = PALETTE[f.info.farbe] || PALETTE.gruen;
+    for (let i = 0; i < 18; i++) {
+      const d = this.fx('crew-splitter', '', x, y, 1000, { klemmen: false });
+      if (!d) break;
+      const w = Math.random() * Math.PI * 2;
+      const r = g * (0.55 + Math.random() * 0.55);
+      d.style.setProperty('--sf', farben[i % 3]);
+      d.style.setProperty('--x', `${Math.round(Math.cos(w) * r)}px`);
+      d.style.setProperty('--y', `${Math.round(Math.sin(w) * r - g * 0.35)}px`);
+      d.style.setProperty('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
+    }
+    const zeilen = [el('span', null, `✨ LEVEL ${level} – Häutung! ✨`)];
+    if (Array.isArray(p.perkAngebot) && p.perkAngebot.length) zeilen.push(el('small', null, 'Neuer Perk frei: !perk'));
+    const neu = Array.isArray(p.neueSachen) ? p.neueSachen.filter((s) => typeof s === 'string' && s) : [];
+    if (neu.length) zeilen.push(el('small', null, `Neu: ${neu.join(', ')}`));
+    this.fx('crew-lvlbanner', zeilen, x, this.H - g - (this.schildPx || 0) - g * 0.3, 2800);
+  }
+
+  // ── Boss ──
+  get bossLaeuft() { return !!this.boss; }
+
+  /** Timer, der nur im laufenden Boss-Kampf feuert (ms ≤ 0: sofort). Wirft der Rumpf, wird der Boss abgebaut. */
+  bossNach(ms, f) {
+    const lauf = () => {
+      try { f(); } catch (err) {
+        console.warn('[crew-eidechsen] Boss-Kampf abgebrochen:', err && err.message ? err.message : err);
+        this.bossAbbauen();
+      }
+    };
+    if (ms <= 0) { lauf(); return; }
+    const b = this.boss;
+    if (!b) return;
+    const t = this.nach(ms, () => { b.timers.delete(t); if (this.boss === b) lauf(); });
+    b.timers.add(t);
+  }
+
+  bossEreignisse(liste) {
+    if (!Array.isArray(liste)) return;
+    let verz = 0;
+    const jetzt = Date.now();
+    for (const e of liste) {
+      if (!e || typeof e !== 'object') continue;
+      switch (e.art) {
+        case 'start': this.bossNach(0, () => this.bossStart(e)); break;
+        case 'treffer': this.bossNach(verz, () => this.bossTreffer(e)); verz += 320; break;
+        case 'schlag': this.bossNach(verz, () => this.bossSchlag(e)); break;
+        case 'ko': this.bossNach(verz, () => this.bossKo(e)); break;
+        case 'ende': {
+          if (!this.boss) break; // Ende ohne Start: nichts zu zeigen
+          const ab = verz + 200;
+          this.boss.endeKommt = true; // folgender Stand (boss: null) bricht die Feier nicht ab
+          // Die XP-Ereignisse kommen direkt hinterher — ihre Zahl erscheint nach dem Banner.
+          for (const id of Array.isArray(e.teilnehmer) ? e.teilnehmer : []) {
+            const f = this.fig(id);
+            if (f) { f.xpText = { ab: jetzt + ab + 900, bis: jetzt + ab + 6000 }; f.haeutungAb = jetzt + ab + 2200; }
+          }
+          this.bossNach(ab, () => this.bossEnde(e));
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+
+  bossStart(e) {
+    const endeUm = Number(e.endeUm);
+    if (this.boss) { if (Number.isFinite(endeUm)) this.boss.endeUm = endeUm; return; }
+    this.bossZeigen(Number.isFinite(endeUm) ? endeUm : Date.now() + 90000, 100, false);
+  }
+
+  bossZeigen(endeUm, prozent, sofort) {
+    this.boss = { endeUm, prozent: Number.isFinite(prozent) ? prozent : 100, timers: new Set(), x: 0, bg: 0, el: null, leiste: null, endet: false, endeKommt: false, namen: {}, aufprall: new Map(), n: ++svgZaehler };
+    this.bossBauen(sofort);
+    this.bossTakt();
+  }
+
+  /** Boss-Figur + Leiste bauen — erst, wenn die Box Maße hat. */
+  bossBauen(sofort) {
+    const b = this.boss;
+    if (!b || b.el || !this.messen()) return;
+    if (!this.g || !this.schildPx) this.anordnen();
+    const fs = this.textFaktor();
+    const leisteH = Math.max(11, Math.min(28, this.g * 0.13)) * fs * 1.9 + 8;
+    const bg = b.bg = Math.round(Math.max(40, Math.min(this.g * BOSS_FAKTOR, this.H - leisteH - 6, this.W * 0.45)));
+    b.x = Math.max(RAND, this.W - bg - RAND);
+    const be = b.el = el('div', 'crew-boss crew-atmet');
+    be.style.setProperty('--bg', String(bg));
+    be.style.setProperty('--g', String(bg));
+    b.dreh = el('div', 'crew-dreh');
+    b.dreh.style.transform = 'scaleX(-1)'; // schaut nach links, zur Crew
+    b.huelle = el('div', 'crew-huelle');
+    b.huelle.innerHTML = eidechseSvg('lila', 'keiner', `boss-${b.n}`) + bossEbeneSvg();
+    b.dreh.appendChild(b.huelle);
+    be.appendChild(b.dreh);
+    // Eigene Bahn mit Beschnitt: Ein- und Auslaufen und das Umkippen bleiben in der Box.
+    b.bahn = el('div', 'crew-bossbahn');
+    b.bahn.appendChild(be);
+    this.el.insertBefore(b.bahn, this.fxEbene); // hinter der Crew
+    if (sofort) {
+      be.style.transform = `translateX(${b.x}px)`;
+    } else {
+      // Stapft von rechts herein.
+      be.style.transform = `translateX(${this.W + 10}px)`;
+      void be.offsetWidth;
+      be.classList.remove('crew-atmet'); be.classList.add('crew-geht');
+      be.style.transition = 'transform 1800ms linear, opacity .8s ease';
+      be.style.transform = `translateX(${b.x}px)`;
+      this.bossNach(1850, () => {
+        be.classList.remove('crew-geht'); be.classList.add('crew-atmet');
+        this.wackeln();
+        this.bossSpruch('Wer entert mein Schiff?!');
+      });
+    }
+    // Leiste oben: Name, Balken mit Nachlauf, Prozent, Restzeit.
+    const l = b.leiste = el('div', 'crew-bossleiste');
+    l.style.width = `${Math.round(Math.min(this.W - 8, Math.max(this.W * 0.5, 260)))}px`;
+    l.appendChild(el('span', 'crew-bl-name', "☠️ Käpt'n ExE"));
+    const balken = el('div', 'crew-bl-balken');
+    b.balkenU = el('u'); b.balkenI = el('i');
+    balken.appendChild(b.balkenU); balken.appendChild(b.balkenI);
+    l.appendChild(balken);
+    b.pzEl = el('b', 'crew-bl-pz');
+    b.zeitEl = el('span', 'crew-bl-zeit');
+    l.appendChild(b.pzEl); l.appendChild(b.zeitEl);
+    // Stand vor dem Einhängen setzen: nach Overlay-Neuladen kein Nachlauf von 100 % aus.
+    this.bossProzent(b.prozent);
+    this.bossZeit();
+    this.fxEbene.appendChild(l);
+    void l.offsetWidth;
+    l.classList.add('crew-da');
+    // Crew macht dem Boss Platz.
+    const maxX = this.deckMaxX();
+    for (const f of this.figuren.values()) {
+      if (f.weg || f.gesperrt || f.x <= maxX) continue;
+      f.gehZu(Math.max(RAND, maxX - Math.random() * this.g * 0.6), this.g * 1.2);
+      f.ruheBis = Date.now() + 2500;
+    }
+  }
+
+  bossProzent(p) {
+    const b = this.boss;
+    if (!b) return;
+    const v = Math.max(0, Math.min(100, Number(p) || 0));
+    b.prozent = v;
+    if (!b.balkenI) return;
+    const s = `scaleX(${Math.round(v * 10) / 1000})`;
+    b.balkenI.style.transform = s;
+    b.balkenU.style.transform = s;
+    b.pzEl.textContent = `${Math.round(v)} %`;
+  }
+
+  bossZeit() {
+    const b = this.boss;
+    if (!b || !b.zeitEl || b.endet) return;
+    const s = Math.max(0, Math.ceil((b.endeUm - Date.now()) / 1000));
+    b.zeitEl.textContent = `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    b.leiste.classList.toggle('crew-knapp', s <= 10);
+  }
+
+  /** Uhr + Notbremse (kein Ende-Ereignis → nach endeUm + Puffer abbauen). */
+  bossTakt() {
+    const b = this.boss;
+    if (!b) return;
+    if (!b.endet && Date.now() - b.endeUm > BOSS_NOTBREMSE_MS) { this.bossAbbauen(); return; }
+    this.bossZeit();
+    const t = this.nach(BOSS_TAKT_MS, () => { b.timers.delete(t); if (this.boss === b) this.bossTakt(); });
+    b.timers.add(t);
+  }
+
+  bossKlasse(k, ms) {
+    const be = this.boss && this.boss.el;
+    if (!be) return;
+    be.classList.remove(k);
+    void be.offsetWidth;
+    be.classList.add(k);
+    this.bossNach(ms, () => be.classList.remove(k));
+  }
+
+  /** Sprechblase links neben dem Kopf (über dem Kopf ist kein Platz). */
+  bossSpruch(text) {
+    const b = this.boss;
+    if (!b || !b.el) return;
+    if (b.spruch && b.spruch.parentNode) b.spruch.parentNode.remove(); // nie zwei Blasen übereinander
+    b.spruch = this.fx('crew-bossspruch', text, b.x + b.bg * 0.22, this.H - b.bg * 0.72, 2600, { rechts: true });
+  }
+
+  bossTreffer(e) {
+    const b = this.boss;
+    if (!b || b.endet) return;
+    const f = this.fig(e.von);
+    const springt = f && !f.istKo();
+    if (f) this.figurNachVorn(f);
+    if (springt) {
+      f.anhalten();
+      f.schau(1);
+      f.klasse('crew-ausfall', 450);
+      const perk = Object.prototype.hasOwnProperty.call(PERK_ANZEIGE, e.perk) ? PERK_ANZEIGE[e.perk] : null;
+      if (perk) this.pille(f, perk.text, perk.farbe);
+    }
+    this.bossNach(springt ? 200 : 0, () => {
+      if (b.el) {
+        const krit = e.krit === true;
+        const wert = Math.max(0, Math.round(Number(e.wert) || 0));
+        const x = b.x + b.bg * (0.2 + Math.random() * 0.14);
+        const y = this.H - b.bg * (0.3 + Math.random() * 0.25);
+        this.fx('crew-funke', '', x, y, 500, { html: FUNKE_SVG, klemmen: false });
+        this.fx(`crew-zahl${krit ? ' crew-krit' : ''}`, `-${wert}`, x - b.bg * (0.05 + Math.random() * 0.15), y - this.g * 0.25, 1100);
+        if (krit) { this.fx('crew-zack', 'KRITISCH!', x - this.g * 0.4, y - this.g * 0.7, 600); this.wackeln(); }
+        this.bossKlasse('crew-getroffen', 420);
+      }
+      if (Number.isFinite(Number(e.lebenProzent))) this.bossProzent(e.lebenProzent);
+    });
+  }
+
+  bossSchlag(e) {
+    const b = this.boss;
+    const text = Object.prototype.hasOwnProperty.call(BOSS_ANGRIFF, e.angriff) ? BOSS_ANGRIFF[e.angriff] : null;
+    if (!b || b.endet || !b.el || !text) return;
+    const ziele = (Array.isArray(e.ziele) ? e.ziele : []).map((id) => this.fig(id)).filter(Boolean);
+    const jetzt = Date.now();
+    b.aufprall = new Map();
+    this.fx('crew-angriff', text, b.x + b.bg * 0.1, this.H - b.bg * 0.88, 1600, { rechts: true });
+    if (e.angriff === 'kanonensalve') {
+      this.bossKlasse('crew-rueckstoss', 450);
+      ziele.forEach((f, i) => {
+        b.aufprall.set(f.id, jetzt + i * 160 + KUGEL_MS);
+        this.bossNach(i * 160, () => this.kugel(b, f));
+      });
+    } else if (e.angriff === 'flutwelle') {
+      this.welle(b, ziele);
+    } else {
+      // Schwanzfeger: Boss dreht sich, ein Windstoß fegt die vordere Reihe.
+      this.bossKlasse('crew-feger', 900);
+      this.fx('crew-wind', '💨', b.x + b.bg * 0.1, this.H - this.g * 0.3, 800, { klemmen: false });
+      for (const f of ziele) {
+        b.aufprall.set(f.id, jetzt + 450);
+        this.bossNach(450, () => {
+          if (f.weg) return;
+          f.klasse('crew-geschleudert', 700);
+          this.fx('crew-zack', 'WUSCH!', this.kopfX(f), this.H - this.g * 0.95, 600);
+        });
+      }
+    }
+  }
+
+  /** Kanonenkugel im Bogen vom Boss auf eine Figur. */
+  kugel(b, f) {
+    if (f.weg || !b.el) return;
+    const sx = b.x + b.bg * 0.3;
+    const sy = this.H - b.bg * 0.5;
+    const tx = this.kopfX(f);
+    const ty = this.H - this.g * 0.5;
+    const gipfel = Math.max(RAND + 10, Math.min(sy, ty) - this.g * 0.7);
+    this.fx('crew-knall', '💥', sx, sy, 500, { klemmen: false });
+    const d = this.fx('crew-kugel', [el('i')], sx, sy, KUGEL_MS, { klemmen: false });
+    if (d) {
+      d.style.setProperty('--dx', `${Math.round(tx - sx)}px`);
+      d.firstChild?.style?.setProperty?.('--hoch', `${Math.round(gipfel - sy)}px`);
+      d.firstChild?.style?.setProperty?.('--dy', `${Math.round(ty - sy)}px`);
+    }
+    this.bossNach(KUGEL_MS, () => {
+      if (f.weg) return;
+      this.fx('crew-knall', '💥', this.kopfX(f), ty, 500, { klemmen: false });
+      f.klasse('crew-getroffen', 420);
+    });
+  }
+
+  /** Flutwelle rollt von rechts über das Deck; wen sie erreicht, schwankt und rutscht zurück. */
+  welle(b, ziele) {
+    const ww = Math.round(Math.max(this.W * 0.3, this.g * 2.6));
+    const w = el('div', 'crew-welle');
+    w.style.setProperty('--ww', String(ww));
+    w.style.setProperty('--von', String(this.W));
+    w.style.setProperty('--bis', String(-ww));
+    w.innerHTML = WELLE_SVG;
+    this.fxEbene.appendChild(w);
+    this.nach(WELLE_MS + 50, () => w.remove());
+    this.fx('crew-zack', 'PLATSCH!', this.W * 0.5, this.H - this.g * 1.05, 700);
+    const jetzt = Date.now();
+    for (const f of ziele) {
+      const t = Math.max(0, Math.min(WELLE_MS, ((this.W - this.kopfX(f)) / (this.W + ww)) * WELLE_MS));
+      b.aufprall.set(f.id, jetzt + t);
+      this.bossNach(t, () => {
+        if (f.weg) return;
+        f.klasse('crew-schwanken', 900);
+        if (!f.istKo() && !f.gesperrt) {
+          f.gehZu(Math.max(RAND, f.aktuellX() - this.g * 0.3), this.g * 1.5);
+          f.schau(1); // rutscht rückwärts, Blick bleibt beim Boss
+          f.ruheBis = Date.now() + 1500;
+        }
+      });
+    }
+  }
+
+  bossKo(e) {
+    const b = this.boss;
+    const f = this.fig(e.wer);
+    if (!b || !f) return;
+    const um = b.aufprall.get(f.id) ?? Date.now();
+    this.bossNach(Math.max(0, um - Date.now()) + 50, () => { if (!f.weg) f.koAn(e.bisUm); });
+  }
+
+  bossEnde(e) {
+    const b = this.boss;
+    if (!b) return;
+    b.endet = true;
+    const teilnehmer = (Array.isArray(e.teilnehmer) ? e.teilnehmer : []).map((id) => this.fig(id)).filter(Boolean);
+    if (e.besiegt) {
+      this.bossProzent(0);
+      if (b.el) {
+        b.el.classList.add('crew-ko');
+        const cx = b.x + b.bg * 0.5;
+        const cy = this.H - b.bg * 0.5;
+        this.fx('crew-ring', '', cx, cy, 800, { klemmen: false });
+        this.fx('crew-knall', '💥', cx, cy, 500, { klemmen: false });
+        this.wackeln();
+      }
+      this.konfetti();
+      const zeilen = [el('span', null, "☠️ Käpt'n ExE besiegt!")];
+      const m = e.meisterSchaden;
+      if (m && typeof m.id === 'string') {
+        const f = this.fig(m.id);
+        const name = f ? f.info.name : b.namen[m.id];
+        if (name) zeilen.push(el('small', null, `🏅 Ehrenplatz: ${name} – ${Math.round(Number(m.schaden) || 0)} Schaden`));
+      }
+      this.fx('crew-siegbanner', zeilen, this.W / 2, this.H * 0.4, 4200);
+      for (const f of teilnehmer) if (!f.istKo()) this.bossNach(Math.random() * 400, () => f.klasse('crew-jubel', 1400));
+      this.bossNach(4300, () => {
+        if (b.el) b.el.classList.add('crew-boss-weg');
+        if (b.leiste) b.leiste.classList.remove('crew-da');
+      });
+      this.bossNach(5300, () => this.bossAbbauen());
+    } else {
+      if (b.el) { this.bossKlasse('crew-lacht', 2000); this.bossSpruch('Hahaha, ihr Landratten!'); }
+      this.bossNach(2300, () => {
+        if (b.leiste) b.leiste.classList.remove('crew-da');
+        if (!b.el) return;
+        // Dreht sich um und stapft davon.
+        b.dreh.style.transform = '';
+        b.el.classList.remove('crew-atmet'); b.el.classList.add('crew-geht', 'crew-boss-weg');
+        b.el.style.transition = 'transform 1600ms linear, opacity 1.6s ease';
+        b.el.style.transform = `translateX(${this.W + 10}px)`;
+      });
+      this.bossNach(4300, () => this.bossAbbauen());
+    }
+  }
+
+  konfetti() {
+    // Fällt nur innerhalb der Box: Start mit Abstand zum Rand, Fall bis knapp über den Boden.
+    const drift = this.g * 0.6;
+    for (let i = 0; i < 40; i++) {
+      const sx = RAND + drift + Math.random() * Math.max(0, this.W - 2 * (RAND + drift));
+      const sy = RAND + 6 + Math.random() * this.H * 0.2;
+      const d = this.fx('crew-konfetti', '', sx, sy, 3800, { klemmen: false });
+      if (!d) return;
+      d.style.setProperty('--kf', KONFETTI_FARBEN[i % KONFETTI_FARBEN.length]);
+      d.style.setProperty('--x', `${Math.round((Math.random() - 0.5) * 2 * drift)}px`);
+      d.style.setProperty('--y', `${Math.round(Math.max(0, this.H - RAND - 8 - sy) * (0.7 + Math.random() * 0.3))}px`);
+      d.style.setProperty('--r', `${Math.round(Math.random() * 1080 - 540)}deg`);
+      d.style.setProperty('--kd', `${(2.2 + Math.random() * 1.2).toFixed(2)}s`);
+      d.style.setProperty('--kv', `${(Math.random() * 0.4).toFixed(2)}s`);
+    }
+  }
+
+  /** Sperre lösen, Boss und Leiste entfernen. */
+  bossAbbauen() {
+    const b = this.boss;
+    if (!b) return;
+    this.boss = null;
+    for (const t of b.timers) { clearTimeout(t); this.timers.delete(t); }
+    if (b.bahn) b.bahn.remove();
+    if (b.leiste) b.leiste.remove();
+  }
+
+  // ── Stand (auch nach Overlay-Neuladen) ──
+  bossAbgleichen(sb) {
+    const ok = sb && typeof sb === 'object' && Number.isFinite(Number(sb.endeUm));
+    if (!ok) {
+      if (this.boss && !this.boss.endet && !this.boss.endeKommt) this.bossAbbauen();
+      return;
+    }
+    const pz = Number(sb.lebenProzent);
+    if (!this.boss) this.bossZeigen(Number(sb.endeUm), Number.isFinite(pz) ? pz : 100, true);
+    const b = this.boss;
+    if (!b) return;
+    for (const i of Array.isArray(sb.teilnehmerInfo) ? sb.teilnehmerInfo : []) {
+      if (i && typeof i.id === 'string' && typeof i.name === 'string') b.namen[i.id] = i.name;
+    }
+    if (!b.endet && !b.endeKommt) {
+      b.endeUm = Number(sb.endeUm);
+      if (Number.isFinite(pz)) this.bossProzent(pz);
+      this.bossZeit();
+    }
+    if (sb.ko && typeof sb.ko === 'object') {
+      for (const [id, bis] of Object.entries(sb.ko)) {
+        const f = this.fig(id);
+        if (f && !f.istKo()) f.koAn(bis);
+      }
+    }
+  }
+
+  kampfAbgleichen(sk) {
+    const ok = sk && typeof sk === 'object' && typeof sk.a === 'string' && typeof sk.b === 'string';
+    if (ok && !this.kampf) this.kampfStandZeigen(sk);
+    else if (!ok && this.kampf && this.kampf.nurStand) this.kampfAufraeumen();
+  }
+
+  /** Stand übernehmen: Figuren, laufender Boss, laufendes Duell. */
+  standNachziehen(st) {
+    this.abgleichen(st && Array.isArray(st.figuren) ? st.figuren : []);
+    if (!st) return;
+    this.sicher(() => this.bossAbgleichen(st.boss));
+    this.sicher(() => this.kampfAbgleichen(st.kampf));
+  }
+
   // ── Schnittstelle ──
   onGameState(msg) {
     if (this.destroyed || !msg || msg.gameKind !== GAME_KIND) return;
@@ -847,7 +2048,7 @@ export default class CrewWidget {
     this.el.classList.toggle('crew-aus', !this.aktiv);
     if (!this.messen()) return; // ohne Fläche nichts spawnen — nächster Stand/Resize holt es nach
     this.abgeglichenNr = this.standNr;
-    this.abgleichen(figuren);
+    this.standNachziehen(st);
     if (this.aktiv) this.laufStarten(); else this.laufStoppen();
   }
 
@@ -855,7 +2056,15 @@ export default class CrewWidget {
     if (this.destroyed || !msg || msg.gameKind !== GAME_KIND) return;
     const event = msg.event || msg.type;
     const p = msg.payload && typeof msg.payload === 'object' ? msg.payload : null;
-    if (!p || typeof p.id !== 'string') return; // Kampf/Boss (Task 8) haben kein id-Feld
+    if (!p) return;
+    switch (event) {
+      case 'herausforderung': this.herausforderung(p); return;
+      case 'kampf': this.kampfStarten(p); return;
+      case 'kampf-ende': this.kampfEnde(p); return;
+      case 'boss': this.bossEreignisse(p.ereignisse); return;
+      default: break;
+    }
+    if (typeof p.id !== 'string') return;
     const f = this.figuren.get(p.id);
     if (!f || f.weg) return;
     switch (event) {
@@ -868,7 +2077,7 @@ export default class CrewWidget {
         if (ziel && ziel !== f) {
           f.anhalten();
           f.schau(ziel.aktuellX() >= f.aktuellX() ? 1 : -1);
-          if (!ziel.gehtBis) ziel.schau(f.x >= ziel.x ? 1 : -1);
+          if (!ziel.gehtBis && !ziel.gesperrt) ziel.schau(f.x >= ziel.x ? 1 : -1);
         }
         f.sag({ text: auto.text, art, sticker: p.sticker });
         break;
@@ -880,11 +2089,19 @@ export default class CrewWidget {
         f.emote(zeichen, bilder);
         break;
       }
-      case 'xp':
+      case 'xp': {
         f.zeigeXp(Number(p.xp) || 0, Number(p.xpBisNaechstes) || 0);
+        // Nach dem Boss: „+n XP" über jedem Teilnehmer (Duell zeigt es schon bei kampf-ende).
+        const plus = Number(p.plus);
+        const jetzt = Date.now();
+        if (f.xpText && jetzt < f.xpText.bis && plus > 0) {
+          this.nach(Math.max(0, f.xpText.ab - jetzt), () => { if (!f.weg) this.fxText(f, `+${plus} XP`); });
+          f.xpText = null;
+        }
         break;
+      }
       case 'levelup':
-        if (Number.isFinite(Number(p.level))) f.aktualisieren({ ...f.info, level: Number(p.level), titel: p.titel ?? f.info.titel });
+        this.levelAufstieg(f, p);
         break;
       case 'weg':
         this.figuren.delete(f.id);
@@ -892,7 +2109,7 @@ export default class CrewWidget {
         this.anordnen();
         break;
       default:
-        break; // herausforderung/kampf/kampf-ende/boss: Task 8
+        break;
     }
   }
 
@@ -902,6 +2119,9 @@ export default class CrewWidget {
     this.laufStoppen();
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
+    this.kampf = null;
+    this.boss = null;
+    this.herausf = null;
     if (this.ro) { try { this.ro.disconnect(); } catch { /* egal */ } this.ro = null; }
     try { document.fonts?.removeEventListener?.('loadingdone', this.beiSchrift); } catch { /* ohne Font-API */ }
     this.figuren.clear();

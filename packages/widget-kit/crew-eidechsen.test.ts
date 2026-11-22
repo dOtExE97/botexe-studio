@@ -8,7 +8,7 @@ import { installiereFakeDom, type FakeElement } from './fake-dom.test-helfer.ts'
 const g = globalThis as any;
 g.ResizeObserver ??= class { observe() {} disconnect() {} };
 
-const { default: Crew, deckPlaetze, blasenText, eidechseSvg, blasenPlatz } = await import('./crew-eidechsen.js');
+const { default: Crew, deckPlaetze, blasenText, eidechseSvg, blasenPlatz, kampfZeitplan } = await import('./crew-eidechsen.js');
 
 function alle(el: FakeElement): FakeElement[] {
   return el.children.flatMap((k) => [k, ...alle(k)]);
@@ -300,4 +300,215 @@ test('Vorschau ohne Daten zeigt eine Demo-Crew (mind. 3 Figuren)', () => {
   assert.ok(mitKlasse(root, 'crew-fig').length >= 3);
   assert.ok(mitKlasse(root, 'crew-blase').length >= 1, 'Demo zeigt auch Blasen');
   w.destroy();
+});
+
+// ── Task 8: Duell und Boss ────────────────────────────────────────────────
+
+/** Alle Texte im Baum (für FX, die aus mehreren Knoten bestehen). */
+const texte = (el: FakeElement) => alle(el).map((x) => x.textContent).filter(Boolean);
+/** Vorspulen in 50-ms-Schritten: ein großer mock-tick legt verschachtelte Timer ans Ende. */
+function tick(ms: number) { for (let t = 0; t < ms; t += 50) mock.timers.tick(Math.min(50, ms - t)); }
+
+const kampfPayload = (schritte: unknown[], extra: Record<string, unknown> = {}) => ({
+  a: 'twitch:1', b: 'twitch:2',
+  ergebnis: { lebenStart: { 'twitch:1': 75, 'twitch:2': 65 }, schritte, sieger: 'twitch:1', verlierer: 'twitch:2', ...extra },
+  figuren: [figuren[0], figuren[1]],
+});
+
+test('kampfZeitplan: Anlauf 1500 ms, dann 1100 ms je Schritt (passt zum Kampf-Ende im Service)', () => {
+  const s = [{ art: 'treffer' }, { art: 'perk' }, { art: 'krit' }, { art: 'ko' }];
+  const plan = kampfZeitplan(s);
+  assert.equal(plan.length, 4);
+  assert.equal(plan[0].beiMs, 1500);
+  assert.equal(plan.at(-1).beiMs, 1500 + 3 * 1100);
+  assert.equal(plan[2].schritt, s[2]);
+  // Letzter Schritt samt Animation (< 1100 ms) endet vor dem Kampf-Ende des Service.
+  assert.ok(plan.at(-1).beiMs + 1100 <= s.length * 1100 + 3000);
+  assert.deepEqual(kampfZeitplan(null), []);
+});
+
+test('kampf mit unbekanntem Ziel: kein Wurf, Sperre fällt danach (Notbremse ohne kampf-ende)', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const root = installiereFakeDom();
+    root.rect = { width: 1260, height: 290 };
+    const w: any = new Crew(root, {}, {});
+    w.onGameState(zustand());
+    w.onGameEvent({ gameKind: 'crew', event: 'kampf', payload: kampfPayload([
+      { art: 'treffer', von: 'twitch:1', an: 'twitch:999', wert: 12, lebenAn: 50 },
+      { art: 'ko', wer: 'twitch:999' },
+    ]) });
+    assert.equal(w.kampfLaeuft, true);
+    assert.equal(w.figuren.get('twitch:1').gesperrt, true);
+    tick(1500 + 2 * 1100 + 3000 + 5000);
+    assert.equal(w.kampfLaeuft, false, 'Sperre gefallen');
+    assert.ok(!w.figuren.get('twitch:1').gesperrt);
+    assert.ok(!w.figuren.get('twitch:2').gesperrt);
+    w.destroy();
+  } finally { mock.timers.reset(); }
+});
+
+test('Wurf in einem Kampfschritt: Sperre fällt sofort, nichts plant weiter', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const root = installiereFakeDom();
+    root.rect = { width: 1260, height: 290 };
+    const w: any = new Crew(root, {}, {});
+    w.onGameState(zustand());
+    w.kampfSchritt = () => { throw new Error('kaputt'); };
+    const warn = console.warn; console.warn = () => {};
+    try {
+      w.onGameEvent({ gameKind: 'crew', event: 'kampf', payload: kampfPayload([
+        { art: 'treffer', von: 'twitch:1', an: 'twitch:2', wert: 12, lebenAn: 53 },
+        { art: 'treffer', von: 'twitch:2', an: 'twitch:1', wert: 12, lebenAn: 63 },
+      ]) });
+      tick(1600);
+    } finally { console.warn = warn; }
+    assert.equal(w.kampfLaeuft, false);
+    assert.ok(!w.figuren.get('twitch:2').gesperrt);
+    w.destroy();
+  } finally { mock.timers.reset(); }
+});
+
+test('Duell spielt ab: Banner, Lebensleiste, Heilung aus der Leben-Differenz, K.o., kampf-ende löst die Sperre', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const root = installiereFakeDom();
+    root.rect = { width: 1260, height: 290 };
+    const w: any = new Crew(root, {}, {});
+    w.onGameState(zustand());
+    w.onGameEvent({ gameKind: 'crew', event: 'herausforderung', payload: { a: 'twitch:1', b: 'twitch:2', bisUm: Date.now() + 30_000 } });
+    assert.equal(mitKlasse(root, 'crew-ruf').length, 1, 'Herausforderung sichtbar');
+    w.onGameEvent({ gameKind: 'crew', event: 'kampf', payload: kampfPayload([
+      { art: 'treffer', von: 'twitch:2', an: 'twitch:1', wert: 14, lebenAn: 61 },
+      { art: 'perk', wer: 'twitch:1', perk: 'sonnenbad' },
+      // Nominal 18, aber nur 14 fehlten bis voll → angezeigt wird +14.
+      { art: 'heilung', wer: 'twitch:1', wert: 18, leben: 75 },
+      { art: 'krit', von: 'twitch:1', an: 'twitch:2', wert: 65, lebenAn: 0 },
+      { art: 'ko', wer: 'twitch:2' },
+    ], { underdog: { id: 'twitch:2', bonus: 0.3 } }) });
+    assert.equal(mitKlasse(root, 'crew-ruf').length, 0, 'Herausforderung weg, sobald der Kampf beginnt');
+    const banner = mitKlasse(root, 'crew-kbanner')[0]!;
+    assert.ok(banner, 'Kampf-Banner');
+    assert.ok(texte(banner).some((t) => t.includes('Underdog-Bonus +30 %')), texte(banner).join('|'));
+    tick(1500);
+    const kalle = w.figuren.get('twitch:1');
+    assert.ok(kalle.el.classList.contains('crew-kampf'), 'Lebensleiste an');
+    tick(400);
+    assert.equal(mitKlasse(kalle.el, 'crew-hp-i')[0]!.style.transform, `scaleX(${Math.round((61 / 75) * 1000) / 1000})`);
+    tick(1100 * 2);
+    assert.ok(texte(root).includes('+14'), `Heilzahl: ${texte(root).join('|')}`);
+    // Krit (Schritt 4) bei 1500 + 3·1100 = 4800 ms, Einschlag +220 ms.
+    tick(5100 - 4100);
+    assert.ok(texte(root).includes('KRITISCH!'), texte(root).join('|'));
+    assert.ok(texte(root).includes('-65'));
+    tick(6000 - 5100);
+    const mia = w.figuren.get('twitch:2');
+    assert.ok(mia.el.classList.contains('crew-ko'), 'Mia liegt k.o.');
+    w.onGameEvent({ gameKind: 'crew', event: 'kampf-ende', payload: { sieger: 'twitch:1', verlierer: 'twitch:2', xp: { 'twitch:1': 40, 'twitch:2': 15 } } });
+    assert.equal(w.kampfLaeuft, false);
+    assert.ok(!kalle.gesperrt && !mia.gesperrt);
+    assert.ok(kalle.el.classList.contains('crew-jubel'));
+    assert.ok(texte(root).includes('+40 XP'));
+    assert.ok(texte(root).includes('+15 XP fürs Mitkämpfen'));
+    tick(3000);
+    assert.ok(!mia.el.classList.contains('crew-ko'), 'steht wieder auf');
+    w.destroy();
+  } finally { mock.timers.reset(); }
+});
+
+test('levelup: Häutung mit Banner und Perk-Hinweis', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  w.onGameEvent({ gameKind: 'crew', event: 'levelup', payload: { id: 'twitch:3', level: 5, titel: 'Matrose', perkAngebot: ['zunge', 'tarnung'], neueSachen: [] } });
+  const goldi = w.figuren.get('twitch:3');
+  assert.ok(goldi.el.classList.contains('crew-haeutung'));
+  const t = texte(root);
+  assert.ok(t.some((x) => x.includes('LEVEL 5') && x.includes('Häutung')), t.join('|'));
+  assert.ok(t.includes('Neuer Perk frei: !perk'));
+  assert.ok(mitKlasse(root, 'crew-splitter').length >= 10);
+  w.destroy();
+});
+
+test('boss: ende ohne vorheriges start wirft nicht und zeichnet nichts', () => {
+  const root = installiereFakeDom();
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse: [{ art: 'ende', besiegt: true, teilnehmer: ['twitch:1'] }] } });
+  w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse: [{ art: 'treffer', von: 'twitch:1', wert: 9, krit: false, lebenProzent: 90 }, null, 5] } });
+  w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse: 'quatsch' } });
+  assert.equal(w.bossLaeuft, false);
+  assert.equal(mitKlasse(root, 'crew-boss').length, 0);
+  w.destroy();
+});
+
+test('Mount-Nachreichung: laufender Boss im Stand → Leiste mit Prozent und Restzeit sofort sichtbar', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  const boss = { lebenProzent: 73, endeUm: Date.now() + 65_000, teilnehmer: ['twitch:1'], ko: { 'twitch:2': Date.now() + 5000 }, teilnehmerInfo: [] };
+  w.onGameState({ gameKind: 'crew', state: { aktiv: true, figuren, boss, kampf: null } });
+  const leiste = mitKlasse(root, 'crew-bossleiste')[0];
+  assert.ok(leiste, 'Boss-Leiste da');
+  assert.ok(leiste!.classList.contains('crew-da'), 'sichtbar');
+  assert.ok(texte(leiste!).includes('73 %'), texte(leiste!).join('|'));
+  assert.ok(texte(leiste!).some((t) => /^⏳ 1:0[45]$/.test(t)), texte(leiste!).join('|'));
+  assert.equal(mitKlasse(root, 'crew-boss').length, 1, 'Boss steht schon an Deck');
+  assert.ok(w.figuren.get('twitch:2').el.classList.contains('crew-ko'), 'k.o. aus dem Stand');
+  assert.equal(w.bossLaeuft, true);
+  // Boss im nächsten Stand weg (abgebrochen) → abgebaut.
+  w.onGameState(zustand());
+  assert.equal(w.bossLaeuft, false);
+  w.destroy();
+});
+
+test('Boss-Kampf: Einlauf, Treffer, Salve mit K.o., Sieg → Sperre fällt; ohne Ende greift die Notbremse', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const root = installiereFakeDom();
+    root.rect = { width: 1260, height: 290 };
+    const w: any = new Crew(root, {}, {});
+    w.onGameState(zustand());
+    const boss = (ereignisse: unknown[]) => w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse } });
+    boss([{ art: 'start', endeUm: Date.now() + 90_000, lebenMax: 250 }]);
+    assert.equal(w.bossLaeuft, true);
+    assert.equal(mitKlasse(root, 'crew-boss').length, 1);
+    tick(2500);
+    boss([{ art: 'treffer', von: 'twitch:1', wert: 24, krit: true, lebenProzent: 88 }, { art: 'treffer', von: 'twitch:1', wert: 12, krit: false, perk: 'peitsche', lebenProzent: 83 }]);
+    tick(1000);
+    assert.ok(texte(root).includes('83 %'), texte(root).join('|'));
+    boss([{ art: 'schlag', angriff: 'kanonensalve', ziele: ['twitch:2', 'twitch:3'] }, { art: 'ko', wer: 'twitch:2', bisUm: Date.now() + 10_000 }]);
+    tick(1200);
+    assert.ok(w.figuren.get('twitch:2').el.classList.contains('crew-ko'));
+    boss([{ art: 'schlag', angriff: 'flutwelle', ziele: ['twitch:1', 'twitch:3'] }]);
+    boss([{ art: 'schlag', angriff: 'schwanzfeger', ziele: ['twitch:1'] }]);
+    tick(2000);
+    boss([{ art: 'treffer', von: 'twitch:3', wert: 300, krit: false, lebenProzent: 0 }, { art: 'ende', besiegt: true, teilnehmer: ['twitch:1', 'twitch:3'], meisterSchaden: { id: 'twitch:3', schaden: 312 } }]);
+    w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:3', plus: 60, xp: 10, xpBisNaechstes: 90 } });
+    tick(1500);
+    const t = texte(root);
+    assert.ok(t.some((x) => x.includes('besiegt')), t.join('|'));
+    assert.ok(t.some((x) => x.includes('Ehrenplatz') && x.includes('Goldi')), t.join('|'));
+    assert.ok(t.includes('+60 XP'), 'XP-Zahl nach dem Boss');
+    tick(8000);
+    assert.equal(w.bossLaeuft, false);
+    assert.equal(mitKlasse(root, 'crew-boss').length, 0);
+    assert.equal(mitKlasse(root, 'crew-bossleiste').length, 0);
+    // Notbremse: Boss ohne Ende-Ereignis wird nach Ablauf abgebaut.
+    boss([{ art: 'start', endeUm: Date.now() + 5000, lebenMax: 250 }]);
+    assert.equal(w.bossLaeuft, true);
+    tick(5000 + 20_000);
+    assert.equal(w.bossLaeuft, false);
+    // Zeit um, nicht besiegt: Boss lacht.
+    boss([{ art: 'start', endeUm: Date.now() + 5000, lebenMax: 250 }]);
+    tick(5000);
+    boss([{ art: 'ende', besiegt: false, teilnehmer: ['twitch:1'] }]);
+    tick(500);
+    assert.ok(texte(root).includes('Hahaha, ihr Landratten!'));
+    tick(8000);
+    assert.equal(w.bossLaeuft, false);
+    w.destroy();
+  } finally { mock.timers.reset(); }
 });
