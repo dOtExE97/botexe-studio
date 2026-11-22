@@ -1,6 +1,6 @@
 // crew-eidechsen.test.ts — Platzrechnung, Blasen-Text und Ablauf des
 // Crew-Widgets im Ersatz-DOM (Muster wie chat-box.test.ts).
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { installiereFakeDom, type FakeElement } from './fake-dom.test-helfer.ts';
 
@@ -8,7 +8,7 @@ import { installiereFakeDom, type FakeElement } from './fake-dom.test-helfer.ts'
 const g = globalThis as any;
 g.ResizeObserver ??= class { observe() {} disconnect() {} };
 
-const { default: Crew, deckPlaetze, blasenText, eidechseSvg } = await import('./crew-eidechsen.js');
+const { default: Crew, deckPlaetze, blasenText, eidechseSvg, blasenPlatz } = await import('./crew-eidechsen.js');
 
 function alle(el: FakeElement): FakeElement[] {
   return el.children.flatMap((k) => [k, ...alle(k)]);
@@ -49,6 +49,25 @@ test('blasenText: Schrei, Frage, normal und Kürzung', () => {
   assert.ok(lang.text.length <= 121, `Länge ${lang.text.length}`);
   assert.ok(lang.text.endsWith('…'));
   assert.equal(blasenText('').text, '');
+});
+
+test('blasenPlatz: frei → Wunsch; Nachbar im Weg → seitlich ausweichen; kein Platz → Nachbar im Weg melden', () => {
+  // Nichts belegt: bleibt am Wunsch.
+  assert.deepEqual(blasenPlatz(100, 200, 40, 0, 1000, []), { x: 100, imWeg: [] });
+  // Nachbar rechts überlappt: weicht nach links aus (näher am Wunsch als rechts).
+  const nachbar = { l: 250, r: 450, u: 0, o: 40 };
+  const links = blasenPlatz(100, 200, 40, 0, 1000, [nachbar]);
+  assert.deepEqual(links, { x: 250 - 6 - 200, imWeg: [] });
+  // Links ist kein Platz (minX): dann rechts daneben.
+  const rechts = blasenPlatz(100, 200, 40, 80, 1000, [nachbar]);
+  assert.deepEqual(rechts, { x: 450 + 6, imWeg: [] });
+  // Erlaubter Bereich zu eng (Schwanz muss auf den Kopf zeigen): bleibt, Nachbar ist im Weg.
+  assert.deepEqual(blasenPlatz(100, 200, 40, 90, 120, [nachbar]), { x: 100, imWeg: [0] });
+  // Hochgeschobene Blase (liegt über der neuen) stört nicht.
+  assert.deepEqual(blasenPlatz(100, 200, 40, 0, 1000, [{ l: 150, r: 350, u: 50, o: 90 }]), { x: 100, imWeg: [] });
+  // Zwei Nachbarn links und rechts mit genau passender Lücke dazwischen.
+  const eng = blasenPlatz(200, 100, 40, 0, 1000, [{ l: 0, r: 150, u: 0, o: 40 }, { l: 262, r: 500, u: 0, o: 40 }]);
+  assert.deepEqual(eng, { x: 156, imWeg: [] });
 });
 
 test('eidechseSvg: animierbare Gruppen, Hut, eindeutige Verlaufs-IDs, unbekannte Werte fallen zurück', () => {
@@ -199,6 +218,50 @@ test('Box bekommt erst später Maße (ausgeblendete Ebene): Resize holt Figuren 
   v.boxGeaendert();
   assert.ok(mitKlasse(vorschau, 'crew-fig').length >= 3);
   v.destroy();
+});
+
+test('Ebene unsichtbar, neuer Stand kommt, Ebene wird sichtbar → neuer Stand wird abgeglichen', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  root.rect = { width: 0, height: 0 };
+  const neu = { id: 'twitch:4', name: 'Rocco', level: 5, titel: 'Matrose', farbe: 'rosa', hut: 'augenklappe' };
+  w.onGameState(zustand([figuren[0]!, neu]));
+  assert.ok(!w.figuren.has('twitch:4'), 'ohne Fläche noch nicht gespawnt');
+  root.rect = { width: 1260, height: 290 };
+  w.boxGeaendert();
+  assert.deepEqual([...w.figuren.keys()].sort(), ['twitch:1', 'twitch:4']);
+  w.destroy();
+});
+
+test('nach destroy() laufen keine Timer mehr (auch nicht die XP-Leiste)', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const root = installiereFakeDom();
+    const w: any = new Crew(root, {}, { preview: true });
+    w.onGameState(zustand());
+    w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:1', plus: 2, xp: 10, xpBisNaechstes: 60 } });
+    const ersterXpTimer = w.figuren.get('twitch:1').xpTimer;
+    w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:1', plus: 2, xp: 20, xpBisNaechstes: 60 } });
+    assert.ok(!w.timers.has(ersterXpTimer), 'ersetzter XP-Zeitgeber ist aus der Liste');
+    w.onGameEvent({ gameKind: 'crew', event: 'sag', payload: { id: 'twitch:2', text: 'hallo' } });
+    w.onGameEvent({ gameKind: 'crew', event: 'weg', payload: { id: 'twitch:3' } });
+    // Ersetzte XP-Zeitgeber bleiben nicht in der Liste liegen.
+    mock.timers.tick(3000);
+    const kalle = w.figuren.get('twitch:1');
+    assert.ok(!kalle.el.classList.contains('crew-zeigexp'));
+    w.onGameEvent({ gameKind: 'crew', event: 'xp', payload: { id: 'twitch:1', plus: 2, xp: 30, xpBisNaechstes: 60 } });
+    w.destroy();
+    assert.equal(w.timers.size, 0);
+    assert.equal(w.laufTimer, null);
+    // Nichts läuft mehr: die XP-Leiste bleibt im letzten Zustand, kein Wurf.
+    mock.timers.tick(60_000);
+    assert.ok(kalle.el.classList.contains('crew-zeigexp'));
+    assert.equal(w.timers.size, 0);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('sehr viele Figuren: Deck läuft nicht über, Rest unter Deck', () => {

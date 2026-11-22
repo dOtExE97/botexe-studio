@@ -41,6 +41,8 @@ const ABSTAND = 1.05;
 const RAND = 4;
 /** Takt der Laufschleife. */
 const TAKT_MS = 250;
+/** Senkrechter/waagerechter Abstand zwischen Blasen in px. */
+const BLASEN_LUECKE = 6;
 /** Tipp-Pünktchen, bevor der Text erscheint. */
 const TIPPEN_MS = 420;
 
@@ -68,7 +70,7 @@ const CSS = `
 .crew.crew-aus { opacity:0; }
 .crew-fig { position:absolute; left:0; bottom:0; width:calc(var(--g) * 1px); height:calc(var(--g) * 1px);
   transition: opacity .6s ease; will-change: transform; }
-.crew-fig.crew-neu { animation: crew-neu .55s cubic-bezier(.2,1.6,.4,1) both; }
+.crew-fig.crew-neu { animation: crew-neu .55s cubic-bezier(.2,1.6,.4,1) backwards; }
 @keyframes crew-neu { from { scale:.2; opacity:0; } to { scale:1; opacity:1; } }
 .crew-fig.crew-unterdeck, .crew-fig.crew-geht-weg { opacity:0; }
 .crew-dreh { width:100%; height:100%; transition: transform .25s; }
@@ -111,7 +113,10 @@ const CSS = `
   padding:.35em .7em .45em; background:#fff; color:#14213d; border:.14em solid #14213d; border-radius:.95em;
   font-size:calc(clamp(10px, var(--g) * .15px, 34px) * var(--bx-fs, 1)); line-height:1.15; box-shadow:0 .22em 0 #0003;
   transform-origin: calc(var(--sw, 30) * 1px) 120%;
-  animation: crew-aufpoppen .42s cubic-bezier(.2,1.7,.4,1) both; transition: transform .35s, opacity .35s; }
+  /* backwards, NICHT both: Eine nach dem Ende stehende Füllung (scale 1,
+     opacity 1) überstimmt .crew-hoch/.crew-weg — ältere Blasen würden weder
+     hochrutschen noch ausblenden, sondern hart verschwinden. */
+  animation: crew-aufpoppen .42s cubic-bezier(.2,1.7,.4,1) backwards; transition: transform .35s, opacity .35s; }
 .crew-blase::before { content:""; position:absolute; left:calc(var(--sw, 30) * 1px - .45em); bottom:-.6em; width:.9em; height:.9em;
   background:inherit; border:0 solid #14213d; border-width:0 .14em .14em 0; border-radius:0 0 .25em 0;
   transform: skewX(25deg) rotate(45deg); }
@@ -119,6 +124,8 @@ const CSS = `
 @keyframes crew-aufpoppen { from { transform: scale(0) rotate(-8deg); opacity:0; } to { transform: scale(1); opacity:1; } }
 .crew-blase.crew-hoch { transform: translateY(calc(var(--h) * -1px)) scale(.92); opacity:.75; }
 .crew-blase.crew-weg { opacity:0; transform: translateY(-.8em) scale(.9); }
+/* Hochgeschobene Blase blendet von IHRER Höhe aus nach oben weg, statt zurückzufallen. */
+.crew-blase.crew-hoch.crew-weg { transform: translateY(calc(var(--h) * -1px - .8em)) scale(.86); }
 .crew-bt { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .crew-bt img { height:1.2em; width:auto; vertical-align:-.25em; }
 .crew-an { color:#7b2cbf; }
@@ -128,7 +135,7 @@ const CSS = `
 .crew-tippen i:nth-child(3) { animation-delay:.3s; }
 @keyframes crew-punkt { 30% { transform: translateY(-.3em); opacity:.5; } }
 .crew-blase.crew-schrei { background:#ffd166; letter-spacing:.02em; border-radius:.4em;
-  animation: crew-aufpoppen .3s cubic-bezier(.2,1.7,.4,1) both, crew-zittern .12s .3s 6; }
+  animation: crew-aufpoppen .3s cubic-bezier(.2,1.7,.4,1) backwards, crew-zittern .12s .3s 6; }
 @keyframes crew-zittern { 50% { transform: translate(2px,-2px) rotate(1deg); } }
 .crew-blase.crew-frage { border-style:dashed; }
 .crew-emote { position:absolute; bottom:0; font-size:calc(var(--g) * .3px); line-height:1;
@@ -188,6 +195,29 @@ export function blasenText(text) {
     ? 'schrei'
     : t.trimEnd().endsWith('?') ? 'frage' : 'normal';
   return { text: sichtbar, art };
+}
+
+/**
+ * Lage einer neuen Blase, die keine fremde Blase überdeckt.
+ * Die neue Blase sitzt auf der Grundlinie (senkrecht 0…h), fremde Blasen sind
+ * Rechtecke {l, r, u, o} (u/o = Unter-/Oberkante über der Grundlinie).
+ * Gesucht wird die erlaubte linke Kante (minX…maxX) nächst am Wunsch, an der
+ * nichts überlappt. Gibt es keine, bleibt sie am Wunsch und `imWeg` nennt die
+ * überlappenden Rechtecke (Indizes) — die muss der Aufrufer wegräumen.
+ * @returns {{x:number, imWeg:number[]}}
+ */
+export function blasenPlatz(wunsch, w, h, minX, maxX, belegt, luecke = BLASEN_LUECKE) {
+  const klemme = (x) => Math.max(minX, Math.min(maxX, x));
+  const liste = Array.isArray(belegt) ? belegt : [];
+  const stoesst = (x, r) => r.l < x + w + luecke && r.r + luecke > x && r.u < h && r.o > 0;
+  const imWegBei = (x) => liste.map((r, i) => (stoesst(x, r) ? i : -1)).filter((i) => i >= 0);
+  const kandidaten = [wunsch, ...liste.flatMap((r) => [r.l - luecke - w, r.r + luecke])]
+    .filter((x) => Number.isFinite(x) && x >= minX - 0.5 && x <= maxX + 0.5)
+    .map(klemme)
+    .sort((a, b) => Math.abs(a - wunsch) - Math.abs(b - wunsch));
+  for (const x of kandidaten) if (imWegBei(x).length === 0) return { x, imWeg: [] };
+  const x = klemme(wunsch);
+  return { x, imWeg: imWegBei(x) };
 }
 
 /** SVG einer Eidechse. `id` macht die Verlaufs-IDs im Dokument eindeutig. */
@@ -370,7 +400,7 @@ class Figur {
       if (rest) bt.appendChild(document.createTextNode(rest));
     }
     b.appendChild(bt);
-    this.platziere(b);
+    this.platziere(b, true);
   }
 
   /**
@@ -378,7 +408,7 @@ class Figur {
    * kippt sie nach links, und sie wird so verschoben, dass sie nie über den
    * Rand ragt. Zu viel Text wird auf die freie Höhe gekürzt (Zeilen-Deckel).
    */
-  platziere(b) {
+  platziere(b, ausweichen = false) {
     const crew = this.crew;
     const W = crew.W;
     if (!W) return;
@@ -404,15 +434,60 @@ class Figur {
     let abs = links ? anker - (w - schwanzAbstand) : anker - schwanzAbstand;
     abs = Math.max(RAND, Math.min(abs, W - RAND - w));
     if (w > W - 2 * RAND) abs = RAND;
+    // Fremde Blasen nicht überdecken: seitlich ausweichen, solange der Schwanz
+    // noch auf den Kopf zeigen kann; sonst die ältere Nachbarblase anheben.
+    const fremde = this.fremdeBlasen();
+    if (fremde.length) {
+      const h = Number(b.offsetHeight) || 0;
+      const minX = Math.max(RAND, anker - w + em * 0.9);
+      const maxX = Math.min(W - RAND - w, anker - em * 0.9);
+      const platz = minX <= maxX
+        ? blasenPlatz(abs, w, h, minX, maxX, fremde.map((f) => f.rechteck))
+        : blasenPlatz(abs, w, h, abs, abs, fremde.map((f) => f.rechteck));
+      abs = platz.x;
+      if (ausweichen) for (const i of platz.imWeg) this.nachbarAnheben(fremde[i], h);
+    }
     const sw = Math.max(em * 0.9, Math.min(anker - abs, w - em * 0.9));
     b.classList.toggle('crew-links', links);
     b.style.left = `${Math.round(abs - this.x)}px`;
     b.style.setProperty('--sw', String(Math.round(sw)));
+    b.crewX = abs;
+    b.crewFigur = this;
+  }
+
+  /** Sichtbare Blasen der anderen Figuren als Rechtecke über der Grundlinie. */
+  fremdeBlasen() {
+    const raus = [];
+    for (const f of this.crew.figuren.values()) {
+      if (f === this || f.weg) continue;
+      for (const b of [...f.blasen.children]) {
+        if (!b.classList.contains('crew-blase') || b.classList.contains('crew-weg') || typeof b.crewX !== 'number') continue;
+        const w = Number(b.offsetWidth) || 0;
+        const h = Number(b.offsetHeight) || 0;
+        const u = b.classList.contains('crew-hoch') ? Number(b.crewHoch) || 0 : 0;
+        raus.push({ blase: b, figur: f, rechteck: { l: b.crewX, r: b.crewX + w, u, o: u + h } });
+      }
+    }
+    return raus;
+  }
+
+  /** Ältere Nachbarblase über die neue (Höhe h) heben; passt sie oben nicht mehr hin, blendet sie aus. */
+  nachbarAnheben(fremd, h) {
+    const { blase, figur, rechteck } = fremd;
+    const hoch = h + BLASEN_LUECKE;
+    if (blase.classList.contains('crew-hoch') || hoch + (rechteck.o - rechteck.u) > this.crew.luft) {
+      figur.blaseWeg(blase);
+      return;
+    }
+    blase.crewHoch = hoch;
+    blase.style.setProperty('--h', String(Math.round(hoch)));
+    blase.classList.add('crew-hoch');
+    this.crew.nach(900, () => figur.blaseWeg(blase));
   }
 
   /** Ältere Blasen nach oben schieben; was oben nicht mehr hinpasst, blendet gleich aus. */
   altHochschieben(alt, neu) {
-    const luecke = 6;
+    const luecke = BLASEN_LUECKE;
     let h = (Number(neu.offsetHeight) || 0) + luecke;
     for (const a of alt.reverse()) {
       const ah = Number(a.offsetHeight) || 0;
@@ -420,6 +495,7 @@ class Figur {
         this.blaseWeg(a);
         continue;
       }
+      a.crewHoch = h;
       a.style.setProperty('--h', String(Math.round(h)));
       a.classList.add('crew-hoch');
       h += ah + luecke;
@@ -473,6 +549,7 @@ class Figur {
     this.xpI.style.transform = `scaleX(${Math.round(anteil * 1000) / 1000})`;
     this.el.classList.add('crew-zeigexp');
     clearTimeout(this.xpTimer);
+    this.crew.timers.delete(this.xpTimer);
     this.xpTimer = this.crew.nach(2600, () => this.el.classList.remove('crew-zeigexp'));
   }
 
@@ -606,12 +683,13 @@ export default class CrewWidget {
   }
 
   /** Box hat (neue) Maße. War sie beim letzten Stand noch ohne Fläche (ausgeblendete
-   *  Ebene), wird das Spawnen jetzt nachgeholt. */
+   *  Ebene) oder kam inzwischen ein neuerer Stand, wird der Abgleich jetzt nachgeholt. */
   boxGeaendert() {
     if (this.destroyed) return;
     if (this.figuren.size === 0 && this.demo) { this.demoStarten(); return; }
-    if (this.figuren.size === 0 && this.stand && Array.isArray(this.stand.figuren) && this.stand.figuren.length) {
+    if (this.stand && this.standNr !== this.abgeglichenNr) {
       if (!this.messen()) return;
+      this.abgeglichenNr = this.standNr;
       this.abgleichen(this.stand.figuren);
       if (this.aktiv) this.laufStarten();
       return;
@@ -764,9 +842,11 @@ export default class CrewWidget {
       this.demoBeenden();
     }
     this.stand = st;
+    this.standNr = (this.standNr || 0) + 1;
     this.aktiv = !!st && st.aktiv !== false;
     this.el.classList.toggle('crew-aus', !this.aktiv);
     if (!this.messen()) return; // ohne Fläche nichts spawnen — nächster Stand/Resize holt es nach
+    this.abgeglichenNr = this.standNr;
     this.abgleichen(figuren);
     if (this.aktiv) this.laufStarten(); else this.laufStoppen();
   }
