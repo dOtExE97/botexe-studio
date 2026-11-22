@@ -11,8 +11,8 @@ Synthwave …), die das Aussehen komplett verändern. Hier ist jeweils nur die G
 
 Die Überschriften sind dieselben Reiter wie in der App (Overlay → Widgets).
 
-> Stand: 51 der 54 Einträge sind hier abgebildet. Es fehlt noch ein Bild von:
-> Herz-Alarm, Gambling-Automat, Piraten-Banner — in der App ganz normal vorhanden (Overlay → Widget hinzufügen).
+> Stand: 51 der 55 Einträge sind hier abgebildet. Es fehlt noch ein Bild von:
+> Herz-Alarm, Crew-Eidechsen, Gambling-Automat, Piraten-Banner — in der App ganz normal vorhanden (Overlay → Widget hinzufügen).
 
 ## Alerts
 

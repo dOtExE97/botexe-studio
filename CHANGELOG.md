@@ -169,6 +169,25 @@ Application Integration, Client-Typ Öffentlich) → in der App verbinden →
 „Twitch-Overlay (Querformat) anlegen" und den Link in OBS als Browserquelle
 einfügen. Die ausführliche Anleitung steht in `docs/twitch.md`.
 
+### Neu: Crew-Eidechsen (Twitch-Mitmach-Spiel)
+
+Jeder, der in deinem Twitch-Chat schreibt, bekommt eine kleine Eidechse mit Hut
+auf dem Schiffsdeck — das neue Widget „Crew-Eidechsen“. Wer schreibt, dessen
+Figur zeigt eine Sprechblase mit dem Text. Bei sehr vielen Zuschauern werden die
+Figuren kleiner, der Rest bleibt „unter Deck“. Der Streamer selbst, Bots und
+Wiederholungen nach dem Neuladen bekommen keine Figur.
+
+- **Chat-Befehle** (Namen lassen sich in der App umbenennen, Groß/klein egal):
+  `!crew` (eigene Figur), `!farbe`, `!hut`, `!perk`, `!stats`, `!kampf @name`
+  (Duell, der andere bestätigt mit `!ja` oder lehnt mit `!nein` ab — ohne Antwort
+  verfällt die Forderung nach 30 Sekunden) und `!boss` (gemeinsamer Bosskampf).
+- **Neue Karte „Crew-Eidechsen“** in der App: Befehle, Einstellungen und Stand.
+- Der Spielstand bleibt über App-Neustarts erhalten; eine beschädigte Datei wird
+  beiseitegelegt, statt alles zu verlieren. Ein später geladenes Overlay oder eine
+  neu gestartete OBS-Browserquelle zeigt sofort den aktuellen Stand samt laufendem Boss.
+- **Vorerst nur Twitch.** TikTok-Zuschauer bekommen keine Figur. Der bestehende
+  Geschenke-Boss und alle bisherigen Overlays bleiben unverändert.
+
 ### Neu: Piraten-Orakel und Piraten-Banner (Follow-Gag)
 
 Für den Gag „Follow = Kisten bis zum Token" (Fortnite-Piraten-Token, Chance
