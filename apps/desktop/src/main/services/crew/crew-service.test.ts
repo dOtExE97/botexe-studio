@@ -296,6 +296,8 @@ test('Level 4 → 5: levelup mit 3 Perks, !perk 2 speichert, Angebot weg', (t) =
   const angebot = c.store.holen(c.id('Anna'))!.perkAngebot!;
   assert.equal(angebot.length, 3);
 
+  assert.equal(up[0]!.payload.perkBefehl, '!perk', 'Overlay-Hinweis nennt den Befehl');
+
   c.vor(6_000);
   c.chat('Anna', '!perk 2');
   const m = c.store.holen(c.id('Anna'))!;
@@ -305,6 +307,19 @@ test('Level 4 → 5: levelup mit 3 Perks, !perk 2 speichert, Angebot weg', (t) =
   c.leeren();
   c.chat('Anna', '!perk');
   assert.ok(c.antworten[0]!.includes('Level 10'));
+});
+
+test('levelup nennt den umbenannten Perk-Befehl (Overlay-Hinweis)', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.cfg.befehle.perk = 'faehigkeit';
+  c.chat('Anna', 'hi');
+  c.store.aendern(c.id('Anna'), (m) => { m.xp = xpFuerLevel(5) - 1; });
+  c.vor(61_000);
+  c.leeren();
+  c.chat('Anna', 'level?');
+  const up = c.von('levelup');
+  assert.equal(up.length, 1);
+  assert.equal(up[0]!.payload.perkBefehl, '!faehigkeit');
 });
 
 test('Hut: gesperrt → „Level 25", freigeschaltet → Zustand', (t) => {

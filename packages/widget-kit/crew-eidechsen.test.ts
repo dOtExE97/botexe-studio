@@ -512,3 +512,48 @@ test('Boss-Kampf: Einlauf, Treffer, Salve mit K.o., Sieg → Sperre fällt; ohne
     w.destroy();
   } finally { mock.timers.reset(); }
 });
+
+test('Boss-Start bei unsichtbarer Ebene, danach Stand mit Boss, dann bekommt die Box Maße → Boss wird gebaut', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 0, height: 0 };
+  const w: any = new Crew(root, {}, {});
+  const boss = { lebenProzent: 100, endeUm: Date.now() + 90_000, teilnehmer: [], ko: {}, teilnehmerInfo: [] };
+  w.onGameState(zustand());
+  w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse: [{ art: 'start', endeUm: boss.endeUm, lebenMax: 250 }] } });
+  w.onGameState({ gameKind: 'crew', state: { aktiv: true, figuren, boss, kampf: null } });
+  assert.equal(w.bossLaeuft, true);
+  assert.equal(mitKlasse(root, 'crew-boss').length, 0, 'ohne Fläche nichts gezeichnet');
+  root.rect = { width: 1260, height: 290 };
+  w.boxGeaendert();
+  assert.equal(mitKlasse(root, 'crew-boss').length, 1, 'Boss sichtbar, sobald die Box Maße hat');
+  assert.ok(mitKlasse(root, 'crew-bossleiste')[0]?.classList.contains('crew-da'));
+  w.destroy();
+});
+
+test('Wurf beim Boss-Aufbau: Sperre fällt sofort (keine Leiche ohne Notbremse)', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  w.bossBauen = () => { throw new Error('kaputt'); };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    w.onGameState({ gameKind: 'crew', state: { aktiv: true, figuren, boss: { lebenProzent: 50, endeUm: Date.now() + 60_000, teilnehmer: [], ko: {}, teilnehmerInfo: [] }, kampf: null } });
+    assert.equal(w.bossLaeuft, false);
+    w.onGameEvent({ gameKind: 'crew', event: 'boss', payload: { ereignisse: [{ art: 'start', endeUm: Date.now() + 60_000, lebenMax: 250 }] } });
+    assert.equal(w.bossLaeuft, false);
+  } finally { console.warn = warn; }
+  w.destroy();
+});
+
+test('levelup: Perk-Hinweis nennt den eingestellten Befehl (Ersatz !perk)', () => {
+  const root = installiereFakeDom();
+  root.rect = { width: 1260, height: 290 };
+  const w: any = new Crew(root, {}, {});
+  w.onGameState(zustand());
+  w.onGameEvent({ gameKind: 'crew', event: 'levelup', payload: { id: 'twitch:1', level: 5, titel: 'Matrose', perkAngebot: ['zunge'], perkBefehl: '!faehigkeit', neueSachen: [] } });
+  assert.ok(texte(root).includes('Neuer Perk frei: !faehigkeit'), texte(root).join('|'));
+  w.onGameEvent({ gameKind: 'crew', event: 'levelup', payload: { id: 'twitch:2', level: 5, titel: 'Matrose', perkAngebot: ['zunge'], perkBefehl: 'kaputt<b>', neueSachen: [] } });
+  assert.ok(texte(root).includes('Neuer Perk frei: !perk'), 'unbrauchbarer Wert → Ersatz');
+  w.destroy();
+});

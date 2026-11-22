@@ -657,7 +657,12 @@ export class CrewService {
     ].map(anzeige);
     const angebot = m.perkAngebot?.length ? undefined : this.perkAngebotFaellig(m, neu);
     log.info(SCOPE, `${m.nickname} steigt auf Level ${neu}`);
-    this.event('levelup', { id: m.id, level: neu, titel: titel(neu), ...(angebot ? { perkAngebot: angebot } : {}), neueSachen });
+    // perkBefehl: der eingestellte Befehlsname, damit das Overlay den richtigen Hinweis zeigt.
+    this.event('levelup', {
+      id: m.id, level: neu, titel: titel(neu),
+      ...(angebot ? { perkAngebot: angebot, perkBefehl: `!${this.cfg.befehle.perk}` } : {}),
+      neueSachen,
+    });
     if (angebot) {
       this.antworte(`✨ @${m.nickname} ist jetzt Level ${neu} (${titel(neu)})! Wähle deinen Perk: ${this.perkListe(angebot)}`, [m.id], true);
     }

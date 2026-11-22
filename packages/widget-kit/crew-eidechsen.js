@@ -10,7 +10,7 @@
 //     'sag'     { id, text, art?, sticker?:[{bild,index}], an? }
 //     'emote'   { id, bilder:[url], zeichen:[emoji] }
 //     'xp'      { id, plus, xp (im Level), xpBisNaechstes }
-//     'levelup' { id, level, titel, perkAngebot?, neueSachen }
+//     'levelup' { id, level, titel, perkAngebot?, perkBefehl?, neueSachen }
 //     'weg'     { id }
 //     'herausforderung' { a, b, bisUm }
 //     'kampf'      { a, b, ergebnis:{lebenStart, underdog?, schritte, sieger, verlierer}, figuren }
@@ -205,7 +205,8 @@ html .bx-frameless .crew-schild { border-color:#ffffff30 !important; }
   40% { transform: translate(calc(var(--g) * .045px), calc(var(--g) * -.04px)); }
   60% { transform: translate(calc(var(--g) * -.03px), calc(var(--g) * .025px)); }
   80% { transform: translate(calc(var(--g) * .025px), calc(var(--g) * -.012px)); } }
-.crew-fx-ebene { position:absolute; inset:0; z-index:2147483000; pointer-events:none; }
+/* overflow:hidden: Ring, Knall, Konfetti und Zahlen bleiben in der Widget-Box. */
+.crew-fx-ebene { position:absolute; inset:0; z-index:2147483000; pointer-events:none; overflow:hidden; }
 .crew-fx { position:absolute; left:0; top:0; transform: translate(-50%,-50%); white-space:nowrap; line-height:1; }
 
 /* Lebensleiste über dem Namensschild: weißer Nachlauf-Balken (u) hinter der Füllung (i). */
@@ -1038,7 +1039,7 @@ export default class CrewWidget {
       if (this.aktiv) this.laufStarten();
       return;
     }
-    if (this.boss && !this.boss.el) this.bossBauen(true);
+    if (this.boss && !this.boss.el) this.bossSicher(() => this.bossBauen(true));
     this.anordnen();
     this.blasenNeuPlatzieren();
   }
@@ -1629,7 +1630,10 @@ export default class CrewWidget {
       d.style.setProperty('--r', `${Math.round(Math.random() * 720 - 360)}deg`);
     }
     const zeilen = [el('span', null, `✨ LEVEL ${level} – Häutung! ✨`)];
-    if (Array.isArray(p.perkAngebot) && p.perkAngebot.length) zeilen.push(el('small', null, 'Neuer Perk frei: !perk'));
+    if (Array.isArray(p.perkAngebot) && p.perkAngebot.length) {
+      const befehl = typeof p.perkBefehl === 'string' && /^![\p{L}\p{N}_-]{1,30}$/u.test(p.perkBefehl) ? p.perkBefehl : '!perk';
+      zeilen.push(el('small', null, `Neuer Perk frei: ${befehl}`));
+    }
     const neu = Array.isArray(p.neueSachen) ? p.neueSachen.filter((s) => typeof s === 'string' && s) : [];
     if (neu.length) zeilen.push(el('small', null, `Neu: ${neu.join(', ')}`));
     this.fx('crew-lvlbanner', zeilen, x, this.H - g - (this.schildPx || 0) - g * 0.3, 2800);
@@ -1689,8 +1693,15 @@ export default class CrewWidget {
 
   bossZeigen(endeUm, prozent, sofort) {
     this.boss = { endeUm, prozent: Number.isFinite(prozent) ? prozent : 100, timers: new Set(), x: 0, bg: 0, el: null, leiste: null, endet: false, endeKommt: false, namen: {}, aufprall: new Map(), n: ++svgZaehler };
-    this.bossBauen(sofort);
-    this.bossTakt();
+    this.bossSicher(() => { this.bossBauen(sofort); this.bossTakt(); });
+  }
+
+  /** Aufbau/Uhr abgesichert: Wirft etwas, wird der Boss abgebaut (sonst bliebe die Sperre ohne Notbremse stehen). */
+  bossSicher(f) {
+    try { f(); } catch (err) {
+      console.warn('[crew-eidechsen] Boss nicht aufgebaut:', err && err.message ? err.message : err);
+      this.bossAbbauen();
+    }
   }
 
   /** Boss-Figur + Leiste bauen — erst, wenn die Box Maße hat. */
@@ -2000,6 +2011,8 @@ export default class CrewWidget {
     }
     const pz = Number(sb.lebenProzent);
     if (!this.boss) this.bossZeigen(Number(sb.endeUm), Number.isFinite(pz) ? pz : 100, true);
+    // Boss lief schon (Start kam bei unsichtbarer Ebene), wurde aber nie gezeichnet → jetzt bauen.
+    else if (!this.boss.el) this.bossSicher(() => this.bossBauen(true));
     const b = this.boss;
     if (!b) return;
     for (const i of Array.isArray(sb.teilnehmerInfo) ? sb.teilnehmerInfo : []) {
