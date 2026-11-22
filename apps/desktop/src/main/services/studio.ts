@@ -60,6 +60,9 @@ import { ViewerCardService, type ViewerInfo } from './viewer-card';
 import { GameService, type GameKind } from './game-service';
 import { pickQuestions, QUIZ_THEMES } from './games/quiz-questions';
 import { BossService, bossKillMoment } from './boss';
+import { CrewService, type FigurInfo } from './crew/crew-service';
+import { CrewStore } from './crew/crew-store';
+import { crewBossGrundText, type CrewStatus } from '../../shared/crew-texte';
 import { validateTriggerRules, validateChatCommands, validateRedemptions, validatePanelButtons } from './validators';
 import { SpotifyService, type NowPlaying } from './spotify-service';
 import { StatsHistory, type StatsRange, type StatsSummary, type StatsHistoryEntry } from './stats-history';
@@ -266,6 +269,15 @@ export class Studio {
   private readonly games: GameService;
   private readonly boss = new BossService();
   private bossActive = false;
+  /** Crew-Eidechsen (Twitch): eigener Speicher (crew.json) + Ablauf, 250-ms-Takt. */
+  private readonly crewStore: CrewStore;
+  private readonly crew: CrewService;
+  private crewTakt: ReturnType<typeof setInterval> | null = null;
+  /** Letzte gemeldete OBS-Programm-Szene (null = OBS nicht verbunden/unbekannt). */
+  private obsSzene: string | null = null;
+  /** Merker für den Takt: Crew an/aus und Szenen-Wörter — Änderungen sofort anwenden. */
+  private crewWarAn = true;
+  private crewSzenenWoerter = '';
   /** Wann die Verbindung zuletzt (neu) stand.
    *
    *  Nach einem Neuverbinden liefert TikTok den verpassten Chat NACH — im
@@ -388,6 +400,8 @@ export class Studio {
       // Kommentar an der Rehydrierungsstelle in overlay-server.ts.
       getGameState: () => this.games.getState(),
       getBossState: () => this.getBossState(),
+      // Crew-Eidechsen: aktueller Stand für eine frisch geladene Browser-Quelle.
+      getCrewState: () => (this.settings.peek().crew.enabled ? this.crew.zustand() : null),
       getSportMatches: (provider, competition) => this.sport.getMatches(provider as SportProvider, competition),
       getSportStandings: (provider, competition) => this.sport.getStandings(provider as SportProvider, competition),
       listPanelButtons: () => this.getPanelButtons().map((b) => ({ id: b.id, label: b.label })),
@@ -397,6 +411,22 @@ export class Studio {
       twitchAktion: (a) => this.twitchAktionen.ausfuehren(a),
     });
     this.games = new GameService((msg) => this.server.broadcast(msg), (user) => this.recordGameWin(user));
+    this.crewStore = new CrewStore(paths.userDataDir);
+    this.crew = new CrewService({
+      store: this.crewStore,
+      broadcast: (msg) => this.server.broadcast(msg),
+      // twitchChat entsteht weiter unten — der Aufruf kommt erst zur Laufzeit.
+      antworten: (text) => { this.twitchChat.senden(text); },
+      getConfig: () => this.settings.peek().crew,
+    });
+    this.crewWarAn = this.settings.peek().crew.enabled;
+    this.crewSzenenWoerter = this.settings.peek().crew.szenenWoerter.join('\n');
+    // Meldet sofort den bekannten Stand (null = OBS aus/nicht verbunden → Crew immer aktiv),
+    // danach jeden Szenenwechsel und jede Trennung.
+    this.obs.onSzene((name) => {
+      this.obsSzene = name;
+      this.crew.szeneGewechselt(name);
+    });
 
     this.adapter = new TikTokAdapter(this.bus, {
       // TikFinity-Verhalten: nach Stream-Ende auf das nächste Live warten und
@@ -782,6 +812,7 @@ export class Studio {
         this.maybeGreetReturning(e);
         this.maybeViewerMoment(e);
         this.games.handleChat(e);
+        this.crew.handleChat(e);
         this.maybeJoinGiveaway(e);
         this.maybeRunCommand(e);
         this.maybeLuckyDrawByCommand(e);
@@ -1286,6 +1317,7 @@ export class Studio {
     // Timer-Regeln: 1s-Ticker NUR starten, wenn es überhaupt Timer-Regeln gibt
     // (sonst lief er die ganze App-Laufzeit im Leerlauf).
     this.refreshTimerTicker();
+    this.crewTakt = setInterval(() => this.crewTick(), 250);
 
     // Auto-Live-Watch (wie TikFinity): wenn aktiviert + ein letzter Account bekannt
     // ist, schon beim Start auf das nächste Live warten und automatisch verbinden —
@@ -1360,6 +1392,9 @@ export class Studio {
     if (this.timerTicker) clearInterval(this.timerTicker);
     if (this.statsLogTimer) { clearInterval(this.statsLogTimer); this.statsLogTimer = null; }
     if (this.verlaufTimer) { clearInterval(this.verlaufTimer); this.verlaufTimer = null; }
+    if (this.crewTakt) { clearInterval(this.crewTakt); this.crewTakt = null; }
+    this.crew.dispose();
+    this.crewStore.dispose(); // geplantes Speichern von crew.json nachholen
     for (const t of this.actionTimers) clearTimeout(t);
     this.actionTimers.clear();
     // Beim Beenden wird NICHT entschieden, ob der Stream vorbei ist — das kann
@@ -2181,7 +2216,54 @@ export class Studio {
       case 'reveal_game': return this.revealGame();
       case 'start_boss': return this.startBoss();
       case 'stop_boss': return this.stopBoss();
+      case 'start_crew_boss': {
+        const r = this.startCrewBoss('api');
+        return r.ok ? { ok: true } : { ok: false, error: crewBossGrundText(r.grund) };
+      }
+      case 'crew_test': return this.crewTest();
     }
+  }
+
+  // ── Crew-Eidechsen (Twitch) ────────────────────────────────────────────────
+  /** 250-ms-Takt. Wendet nebenbei geänderte Einstellungen sofort an: „aus" räumt
+   *  das Deck ab (Overlay wird leer), neue Szenen-Wörter gelten für die aktuelle Szene. */
+  private crewTick(): void {
+    try {
+      const cfg = this.settings.peek().crew;
+      if (this.crewWarAn && !cfg.enabled) {
+        this.crew.dispose();
+        this.server.broadcast({ kind: 'game-state', gameKind: 'crew', state: this.crew.zustand() });
+        log.info('Crew', 'Crew-Eidechsen ausgeschaltet — Deck geräumt');
+      } else if (!this.crewWarAn && cfg.enabled) {
+        log.info('Crew', 'Crew-Eidechsen eingeschaltet');
+      }
+      this.crewWarAn = cfg.enabled;
+      const woerter = cfg.szenenWoerter.join('\n');
+      if (woerter !== this.crewSzenenWoerter) {
+        this.crewSzenenWoerter = woerter;
+        this.crew.szeneGewechselt(this.obsSzene);
+      }
+      this.crew.tick();
+    } catch (err) {
+      log.gedrosselt('crew:takt-fehler', 60_000, 'error', 'Crew', 'Fehler im Crew-Takt', (err as Error).stack ?? String(err));
+    }
+  }
+
+  startCrewBoss(quelle: 'app' | 'api' = 'app'): { ok: boolean; grund?: string } { return this.crew.bossStarten(quelle); }
+  crewTest(): { ok: true } { this.crew.testCrew(); return { ok: true }; }
+  crewListe(): Array<FigurInfo & { xp: number; siege: number }> { return this.crew.liste(); }
+  crewLoeschen(id: string): boolean { return this.crew.loeschen(id); }
+  /** Für die App-Karte: läuft die Crew gerade, und warum (nicht). */
+  crewStatus(): CrewStatus {
+    const z = this.crew.zustand();
+    return {
+      enabled: this.settings.peek().crew.enabled,
+      aktiv: z.aktiv,
+      szene: this.obsSzene,
+      obsVerbunden: this.obs.getStatus() === 'connected',
+      anDeck: z.figuren.length,
+      bossLaeuft: z.boss !== null,
+    };
   }
 
   // ── Chat-Spiele ────────────────────────────────────────────────────────────
@@ -2376,6 +2458,7 @@ export class Studio {
   private recordGameWin(user: { id: string; nickname: string; profilePic?: string }): void {
     const before = this.points.get(user.id)?.gameWins ?? 0;
     this.points.recordWin(user);
+    this.crew.spielSieg(user.id); // Crew-Figur bekommt Spiel-Sieg-XP (nur Twitch-Figuren)
     const after = this.points.get(user.id)?.gameWins ?? 0;
     log.info('Spiel', `Sieg für ${user.nickname} verbucht`);
     // Spiele-Meister: bei neuem Level einen Premium-Moment (Action-Screen) zeigen.
@@ -3501,3 +3584,4 @@ export function liesGalerieEintraege(galerie: unknown): unknown[] {
   } | undefined;
   return [g?.data?.normal_gifts, g?.data?.gifts, g?.gifts, g?.giftList].find(Array.isArray) ?? [];
 }
+

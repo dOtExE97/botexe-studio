@@ -41,11 +41,22 @@ export class ObsService {
   /** Damit die Ablehnung nur EINMAL im Log steht, nicht jede Minute neu. */
   private abgelehntGemeldet = false;
   private readonly onStatus: (s: ObsStatus, detail?: string) => void;
+  /** Aktuelle Programm-Szene; null = unbekannt (nicht verbunden / noch nicht abgefragt). */
+  private szene: string | null = null;
+  private readonly szenenHoerer = new Set<(name: string | null) => void>();
+  /** Zählt Szenen-Ereignisse — eine langsame Abfrage darf ein neueres Ereignis nicht überschreiben. */
+  private szenenEreignisse = 0;
 
   constructor(onStatus: (s: ObsStatus, detail?: string) => void = () => undefined) {
     this.onStatus = onStatus;
+    this.obs.on('CurrentProgramSceneChanged', ({ sceneName }) => {
+      if (!this.wantConnected) return; // ausgeschaltet: späte Ereignisse zählen nicht
+      this.szenenEreignisse++;
+      this.szeneSetzen(sceneName);
+    });
     this.obs.on('ConnectionClosed', (err) => {
       if (this.status === 'connected') log.info('OBS', 'Verbindung getrennt');
+      this.szeneSetzen(null);
       // Hat OBS die Verbindung ausdrücklich abgelehnt, ist ein Versuch alle
       // 8 Sekunden sinnlos — er scheitert genauso, den Rest des Streams.
       // Das Ereignis liefert dafür einen OBSWebSocketError mit Code
@@ -92,6 +103,40 @@ export class ObsService {
       this.clearRetry();
       void this.obs.disconnect().catch(() => undefined);
       this.setStatus('off');
+      this.szeneSetzen(null);
+    }
+  }
+
+  /** Programm-Szene beobachten (Crew-Eidechsen). Meldet sofort den bekannten Stand,
+   *  danach jede Änderung; null = OBS nicht verbunden bzw. Szene unbekannt.
+   *  Rückgabe: Abmelden. */
+  onSzene(cb: (name: string | null) => void): () => void {
+    this.szenenHoerer.add(cb);
+    cb(this.szene);
+    return () => { this.szenenHoerer.delete(cb); };
+  }
+
+  private szeneSetzen(name: string | null): void {
+    if (name === this.szene) return;
+    this.szene = name;
+    for (const cb of this.szenenHoerer) {
+      try { cb(name); } catch (err) { log.warn('OBS', 'Szenen-Meldung an einen Empfänger fehlgeschlagen', (err as Error).message); }
+    }
+  }
+
+  /** Nach dem Verbinden einmal die aktuelle Programm-Szene holen — danach kommen
+   *  Wechsel als Ereignis `CurrentProgramSceneChanged`. */
+  private async szeneAbfragen(gen: number): Promise<void> {
+    const vorher = this.szenenEreignisse;
+    try {
+      const res = await this.obs.call('GetCurrentProgramScene');
+      if (gen !== this.connectSeq || this.status !== 'connected' || this.szenenEreignisse !== vorher) return;
+      const name = res.sceneName ?? res.currentProgramSceneName;
+      if (typeof name === 'string') this.szeneSetzen(name);
+    } catch (err) {
+      log.gedrosselt('obs:szene-abfrage', 60_000, 'warn', 'OBS',
+        'Die aktuelle OBS-Szene ließ sich nicht abfragen — sie gilt als unbekannt, bis OBS die Szene wechselt.',
+        (err as Error).message);
     }
   }
 
@@ -126,6 +171,7 @@ export class ObsService {
       // 8-Sekunden-Takt trennt und Szenenwechsel zufällig verpuffen.
       this.clearRetry();
       log.info('OBS', 'Verbunden');
+      void this.szeneAbfragen(gen);
     } catch (err) {
       // Veralteter Versuch (neue Konfiguration läuft schon) oder OBS wurde
       // inzwischen abgeschaltet: kein „Fehler" melden, sonst steht die Pille
@@ -227,6 +273,7 @@ export class ObsService {
 
   dispose(): void {
     this.wantConnected = false;
+    this.szenenHoerer.clear();
     this.clearRetry();
     void this.obs.disconnect().catch(() => undefined);
   }

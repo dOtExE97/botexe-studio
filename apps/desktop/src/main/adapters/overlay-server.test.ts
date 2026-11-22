@@ -519,6 +519,23 @@ test('P3c-Audit: ws-Reconnect bekommt laufenden Spiel- UND Boss-Zustand mit (nic
   }
 });
 
+test('Crew-Eidechsen: frisch verbundenes Overlay bekommt den Crew-Zustand sofort', async () => {
+  const { server } = await setup(0, {
+    getCrewState: () => ({ aktiv: true, figuren: [{ id: 'u1', name: 'Rocco' }], boss: null, kampf: null }),
+  });
+  try {
+    const client = await wsConnect(server.getWsUrl());
+    await client.next(); // layout
+    const msg = await client.next();
+    assert.equal(msg.kind, 'game-state');
+    assert.equal(msg.gameKind, 'crew');
+    assert.equal((msg.state as { figuren: unknown[] }).figuren.length, 1);
+    client.close();
+  } finally {
+    await server.stop();
+  }
+});
+
 test('P3c-Audit: ohne laufendes Spiel/Boss bleibt die Rehydrierung wie vorher (kein leeres game-state-Rauschen)', async () => {
   const { server } = await setup(0, {
     getGameState: () => null,

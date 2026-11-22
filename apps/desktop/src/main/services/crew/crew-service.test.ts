@@ -527,6 +527,38 @@ test('Antwort-Schlange: höchstens 3 wichtige warten, älteste fallen raus, Takt
   }
 });
 
+test('liste: alle gespeicherten Figuren mit Level, XP, Siegen — ohne Test-Crew', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.svc.testCrew();
+  const l = c.svc.liste();
+  assert.equal(l.length, 1);
+  assert.equal(l[0]!.id, c.id('Anna'));
+  assert.equal(l[0]!.name, 'Anna');
+  assert.equal(l[0]!.level, 1);
+  assert.equal(l[0]!.xp, REGELN.xp.chat);
+  assert.equal(l[0]!.siege, 0);
+});
+
+test('loeschen: Figur verschwindet aus Speicher und Deck; im laufenden Kampf abgelehnt', (t) => {
+  const c = aufbau(t, { szene: '☕ Pause' });
+  c.chat('Anna', 'hi');
+  c.chat('Bert', 'hi');
+  c.chat('Cleo', 'hi');
+  c.leeren();
+  assert.equal(c.svc.loeschen(c.id('Cleo')), true);
+  assert.equal(c.store.holen(c.id('Cleo')), undefined);
+  assert.ok(c.von('weg').some((e) => e.payload.id === c.id('Cleo')));
+  assert.ok(!c.svc.zustand().figuren.some((f) => f.id === c.id('Cleo')));
+  assert.equal(c.svc.loeschen('gibt-es-nicht'), false);
+
+  c.chat('Anna', '!kampf @bert');
+  c.chat('Bert', '!ja');
+  assert.ok(c.svc.zustand().kampf);
+  assert.equal(c.svc.loeschen(c.id('Bert')), false, 'mitten im Duell nicht löschbar');
+  assert.ok(c.store.holen(c.id('Bert')));
+});
+
 test('Wächter: keine Antwort enthält ein verbotenes Wort (eigenes Szenario + alle Tests davor)', (t) => {
   const c = aufbau(t, { szene: '🎮 Fortnite' });
   const schritt = (nick: string, text: string) => { c.chat(nick, text); c.lauf(6_000); };

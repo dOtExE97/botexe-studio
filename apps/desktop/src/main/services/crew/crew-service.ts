@@ -247,6 +247,42 @@ export class CrewService {
     log.info(SCOPE, 'Test-Crew gestartet (5 Figuren, nur im Speicher)');
   }
 
+  /** Alle gespeicherten Figuren (für die App-Karte), ohne Test-Crew. */
+  liste(): Array<FigurInfo & { xp: number; siege: number }> {
+    return this.store.alle()
+      .map((m) => {
+        const f = this.info(m.id);
+        return f ? { ...f, xp: m.xp, siege: m.siege } : null;
+      })
+      .filter((f): f is FigurInfo & { xp: number; siege: number } => f !== null)
+      .sort((x, y) => y.xp - x.xp);
+  }
+
+  /** Figur endgültig löschen (App-Karte). Nicht, solange sie in Duell, Anfrage,
+   *  Warteschlange oder Boss-Kampf steckt — sonst liefe der Ablauf ins Leere. */
+  loeschen(id: string): boolean {
+    if (!this.store.holen(id)) {
+      log.gedrosselt('crew:loeschen-unbekannt', 60_000, 'info', SCOPE, 'Löschen: Figur gibt es nicht (mehr)');
+      return false;
+    }
+    const beteiligt = (p: Paarung | null) => !!p && (p.a === id || p.b === id);
+    if (beteiligt(this.offen) || beteiligt(this.kampf) || this.schlange.some(beteiligt)
+      || this.boss.zustand()?.teilnehmer.includes(id)) {
+      log.info(SCOPE, `Löschen von ${this.name(id)} abgelehnt – steckt gerade in einem Kampf`);
+      return false;
+    }
+    const name = this.name(id);
+    this.store.loeschen(id);
+    this.xpZuletzt.delete(id);
+    this.abklingBis.delete(id);
+    if (this.deck.delete(id)) {
+      this.event('weg', { id });
+      this.sendeZustand();
+    }
+    log.info(SCOPE, `Figur ${name} gelöscht`);
+    return true;
+  }
+
   zustand(): CrewZustand {
     const figuren = [...this.deck.entries()]
       .sort((x, y) => y[1] - x[1])

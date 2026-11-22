@@ -159,6 +159,12 @@ export const IPC = {
   BOSS_START: 'boss:start',
   BOSS_STOP: 'boss:stop',
   BOSS_STATE: 'boss:state',
+  // Crew-Eidechsen (Twitch) — eigener Boss, NICHT der Geschenke-Boss oben
+  CREW_BOSS_START: 'crew:boss-start',
+  CREW_TEST: 'crew:test',
+  CREW_LISTE: 'crew:liste',
+  CREW_LOESCHEN: 'crew:loeschen',
+  CREW_STATUS: 'crew:status',
   // OBS-Studio-Steuerung
   OBS_SET_CONFIG: 'obs:set-config',
   OBS_GET_SCENES: 'obs:get-scenes',

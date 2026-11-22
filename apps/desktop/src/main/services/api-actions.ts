@@ -16,11 +16,15 @@ export type ApiAction =
   | { kind: 'stop_game' }
   | { kind: 'reveal_game' }
   | { kind: 'start_boss' }
-  | { kind: 'stop_boss' };
+  | { kind: 'stop_boss' }
+  // Crew-Eidechsen (Twitch): eigener Boss „Käpt'n ExE" — NICHT der Geschenke-Boss oben.
+  | { kind: 'start_crew_boss' }
+  | { kind: 'crew_test' };
 
 /** Kurzliste der erlaubten kinds — auch für die Selbstauskunft der API (GET). */
 export const API_ACTION_KINDS = [
   'play_sound', 'speak', 'start_game', 'stop_game', 'reveal_game', 'start_boss', 'stop_boss',
+  'start_crew_boss', 'crew_test',
 ] as const;
 
 export type ParseResult = { action: ApiAction } | { error: string };
@@ -63,6 +67,8 @@ export function parseApiAction(raw: unknown): ParseResult {
     case 'reveal_game':
     case 'start_boss':
     case 'stop_boss':
+    case 'start_crew_boss':
+    case 'crew_test':
       return { action: { kind } as ApiAction };
     default:
       return { error: `Unbekannte Aktion "${kind}". Erlaubt: ${API_ACTION_KINDS.join(', ')}.` };

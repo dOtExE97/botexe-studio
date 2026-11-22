@@ -717,6 +717,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.BOSS_START, () => isStudio().startBoss());
   ipcMain.handle(IPC.BOSS_STOP, () => isStudio().stopBoss());
   ipcMain.handle(IPC.BOSS_STATE, () => isStudio().getBossState());
+  // Crew-Eidechsen (Twitch)
+  ipcMain.handle(IPC.CREW_BOSS_START, () => isStudio().startCrewBoss());
+  ipcMain.handle(IPC.CREW_TEST, () => isStudio().crewTest());
+  ipcMain.handle(IPC.CREW_LISTE, () => isStudio().crewListe());
+  ipcMain.handle(IPC.CREW_LOESCHEN, (_e, id: unknown) =>
+    typeof id === 'string' && id.length > 0 && id.length <= 200 ? isStudio().crewLoeschen(id) : false,
+  );
+  ipcMain.handle(IPC.CREW_STATUS, () => isStudio().crewStatus());
   ipcMain.handle(IPC.GAME_QUIZ_AUTO, (_e, themeId: unknown, opts: unknown) =>
     typeof themeId === 'string' ? isStudio().startQuizAuto(themeId, (opts ?? {}) as Parameters<Studio['startQuizAuto']>[1]) : { ok: false, error: 'Thema fehlt' },
   );

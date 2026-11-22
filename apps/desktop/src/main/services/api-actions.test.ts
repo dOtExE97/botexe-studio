@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseApiAction } from './api-actions';
+import { API_ACTION_KINDS, parseApiAction } from './api-actions';
 
 function ok(raw: unknown) {
   const r = parseApiAction(raw);
@@ -40,6 +40,18 @@ test('parameterlose Aktionen', () => {
   for (const kind of ['stop_game', 'reveal_game', 'start_boss', 'stop_boss']) {
     assert.deepEqual(ok({ kind }), { kind });
   }
+});
+
+test('Crew-Eidechsen: start_crew_boss und crew_test sind erlaubt, ohne den Geschenke-Boss zu berühren', () => {
+  assert.deepEqual(ok({ kind: 'start_crew_boss' }), { kind: 'start_crew_boss' });
+  assert.deepEqual(ok({ kind: 'crew_test' }), { kind: 'crew_test' });
+  // Zusatzfelder werden nicht durchgereicht.
+  assert.deepEqual(ok({ kind: 'crew_test', boese: 1 }), { kind: 'crew_test' });
+  assert.ok(API_ACTION_KINDS.includes('start_crew_boss'));
+  assert.ok(API_ACTION_KINDS.includes('crew_test'));
+  assert.ok(API_ACTION_KINDS.includes('start_boss'), 'Geschenke-Boss bleibt');
+  err({ kind: 'crew_boss' });
+  err({ kind: 'start_crew' });
 });
 
 test('Müll/unbekannt wird abgelehnt', () => {

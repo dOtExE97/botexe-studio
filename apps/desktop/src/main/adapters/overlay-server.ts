@@ -103,6 +103,9 @@ export interface OverlayServerOptions {
   /** P3c-Audit: gleicher Zweck für den Boss-Kampf (eigener Zustand in studio.ts,
    *  nicht Teil von GameService). */
   getBossState?: () => unknown;
+  /** Crew-Eidechsen (Twitch): Figuren an Deck + laufender Kapitäns-Boss inkl. Restzeit
+   *  — eine später gestartete Browser-Quelle zeigt sofort den aktuellen Stand. */
+  getCrewState?: () => unknown;
   /** Anzahl verbundener Overlay-Clients hat sich geändert (connect/disconnect)
    *  — z.B. um bedarfsabhängiges Polling (Spotify) an/aus zu schalten. */
   onClientCountChange?: (count: number) => void;
@@ -1044,6 +1047,8 @@ export class OverlayServer {
       if (game) this.sendTo(client, { kind: 'game-state', gameKind: game.kind, state: game.state }, true);
       const boss = this.options.getBossState?.();
       if (boss) this.sendTo(client, { kind: 'game-state', gameKind: 'boss', state: boss }, true);
+      const crew = this.options.getCrewState?.();
+      if (crew) this.sendTo(client, { kind: 'game-state', gameKind: 'crew', state: crew }, true);
       for (const e of this.bus.getAllLastValues()) {
         // Nur Passendes nachliefern: ein Twitch-Overlay bekommt keinen
         // TikTok-Stand (und umgekehrt); alte Overlays ohne Plattform alles.

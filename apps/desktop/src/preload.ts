@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from './shared/constants';
 import type { TwitchUiStatus } from './main/services/twitch-steuerung';
+import type { CrewStatus } from './shared/crew-texte';
 
 // Schmale, explizit benannte API-Oberfläche — KEIN generisches invoke()
 // (Audit H2 der Alt-App: generischer Kanal = voller Main-Zugriff bei Renderer-XSS).
@@ -148,6 +149,13 @@ const api = {
   startBoss: () => ipcRenderer.invoke(IPC.BOSS_START),
   stopBoss: () => ipcRenderer.invoke(IPC.BOSS_STOP),
   bossState: () => ipcRenderer.invoke(IPC.BOSS_STATE),
+  // Crew-Eidechsen (Twitch)
+  crewBossStart: (): Promise<{ ok: boolean; grund?: string }> => ipcRenderer.invoke(IPC.CREW_BOSS_START),
+  crewTest: (): Promise<{ ok: true }> => ipcRenderer.invoke(IPC.CREW_TEST),
+  crewListe: (): Promise<Array<{ id: string; name: string; level: number; titel: string; xp: number; siege: number }>> =>
+    ipcRenderer.invoke(IPC.CREW_LISTE),
+  crewLoeschen: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.CREW_LOESCHEN, id),
+  crewStatus: (): Promise<CrewStatus> => ipcRenderer.invoke(IPC.CREW_STATUS),
   // Auto-Update
   checkForUpdate: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
   installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),

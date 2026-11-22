@@ -12,6 +12,7 @@ import {
   einstellungenFuerRenderer,
 } from './settings-store';
 import type { Krypto } from './secret-box';
+import { DEFAULT_CREW_CONFIG } from './crew/crew-service';
 import type { TwitchTokens } from './twitch-auth';
 
 function tmpDir(): string {
@@ -435,4 +436,48 @@ test('einstellungenFuerRenderer: kaputte Twitch-Tokens gelten als nicht verbunde
   const r = einstellungenFuerRenderer({ ...basis, twitchTokens: { accessToken: 5 } as unknown as TwitchTokens });
   assert.equal(r.twitchConnected, false);
   assert.equal(r.twitchTokens, undefined);
+});
+
+// ── Crew-Eidechsen ──────────────────────────────────────────────────────────
+
+test('Crew: alte Einstellungen ohne crew bekommen DEFAULT_CREW_CONFIG', () => {
+  const dir = tmpDir();
+  writeSettings(dir, { schemaVersion: SETTINGS_SCHEMA_VERSION, lastUsername: 'alex' });
+  assert.deepEqual(new SettingsStore(dir).get().crew, DEFAULT_CREW_CONFIG);
+  assert.deepEqual(new SettingsStore(tmpDir()).get().crew, DEFAULT_CREW_CONFIG);
+});
+
+test('Crew: Laden ergänzt Teil-Einstellungen und verwirft kaputte Werte einzeln', () => {
+  const dir = tmpDir();
+  writeSettings(dir, {
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
+    crew: { enabled: false, befehle: { kampf: '!Duell', hut: 'zwei worte', ja: 5 }, szenenWoerter: ['Pause', 7, '  '] },
+  });
+  const c = new SettingsStore(dir).get().crew;
+  assert.equal(c.enabled, false);
+  assert.equal(c.befehle.kampf, 'duell', 'führendes ! fällt weg, klein geschrieben');
+  assert.equal(c.befehle.hut, DEFAULT_CREW_CONFIG.befehle.hut, 'Name mit Leerzeichen kann nie passen → Standard');
+  assert.equal(c.befehle.ja, DEFAULT_CREW_CONFIG.befehle.ja);
+  assert.equal(c.befehle.crew, DEFAULT_CREW_CONFIG.befehle.crew);
+  assert.deepEqual(c.szenenWoerter, ['pause']);
+});
+
+test('Crew: sanitizeSettingsPatch übernimmt crew, kaputte Felder behalten den aktuellen Wert', () => {
+  const store = new SettingsStore(tmpDir());
+  const cur = store.get();
+  const patch = sanitizeSettingsPatch(
+    { crew: { enabled: false, befehle: { stats: 'Werte', boss: '' }, szenenWoerter: 'kaputt' } },
+    { ...cur, crew: { ...cur.crew, szenenWoerter: ['lobby'] } },
+  );
+  assert.ok(patch.crew);
+  assert.equal(patch.crew.enabled, false);
+  assert.equal(patch.crew.befehle.stats, 'werte');
+  assert.equal(patch.crew.befehle.boss, DEFAULT_CREW_CONFIG.befehle.boss, 'leer → aktueller Wert');
+  assert.deepEqual(patch.crew.szenenWoerter, ['lobby'], 'kein Array → aktueller Wert');
+});
+
+test('Crew: crew ist kein Geheimnis — geht an die Oberfläche und ins Backup', () => {
+  const s = new SettingsStore(tmpDir()).get();
+  assert.deepEqual(einstellungenFuerRenderer(s).crew, DEFAULT_CREW_CONFIG);
+  assert.deepEqual(redactSecretsForExport(s).crew, DEFAULT_CREW_CONFIG);
 });

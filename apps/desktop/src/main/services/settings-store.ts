@@ -12,6 +12,7 @@ import { log } from '../core/logger';
 import { schreibeAtomar } from '../core/atomar-schreiben';
 import { packe, entpacke, type Krypto } from './secret-box';
 import { istGueltigeTwitchClientId, sindTwitchTokens } from './twitch-auth';
+import { DEFAULT_CREW_CONFIG, type CrewConfig } from './crew/crew-service';
 
 export const SETTINGS_SCHEMA_VERSION = 7;
 
@@ -200,6 +201,8 @@ export interface StudioSettings {
   orakelGlueck: number;
   /** Links für die Chat-Befehle ({discord} {tiktok} {insta}). */
   befehlLinks: { discord: string; tiktok: string; insta: string };
+  /** Crew-Eidechsen (Twitch): an/aus, Befehlsnamen, Szenen-Wörter. Kein Geheimnis. */
+  crew: CrewConfig;
 }
 
 export interface ObsSettings {
@@ -308,6 +311,7 @@ const DEFAULTS: StudioSettings = {
   orakelChance: 137500,
   orakelGlueck: 1000,
   befehlLinks: { discord: '', tiktok: '', insta: '' },
+  crew: DEFAULT_CREW_CONFIG,
 };
 
 /** Ganzzahl im Bereich [min, 99.999.999] — sonst der Standard. */
@@ -321,6 +325,28 @@ function befehlLinksNormalisieren(v: unknown): StudioSettings['befehlLinks'] {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   const t = (x: unknown) => (typeof x === 'string' ? x.trim().slice(0, 200) : '');
   return { discord: t(o.discord), tiktok: t(o.tiktok), insta: t(o.insta) };
+}
+
+/** Crew-Einstellungen prüfen: jedes Feld einzeln, kaputt → Wert aus `basis`.
+ *  Befehlsnamen ohne führendes „!", klein, ohne Leerzeichen (sonst passt nie einer). */
+export function crewKonfigLesen(v: unknown, basis: CrewConfig): CrewConfig {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  const b = (typeof o.befehle === 'object' && o.befehle !== null ? o.befehle : {}) as Record<string, unknown>;
+  const name = (x: unknown, alt: string): string => {
+    if (typeof x !== 'string') return alt;
+    const n = x.trim().replace(/^!+/, '').toLowerCase();
+    return n && !/\s/u.test(n) && n.length <= 30 ? n : alt;
+  };
+  const befehle = { ...basis.befehle };
+  for (const k of Object.keys(befehle) as (keyof CrewConfig['befehle'])[]) befehle[k] = name(b[k], basis.befehle[k]);
+  const szenenWoerter = Array.isArray(o.szenenWoerter)
+    ? o.szenenWoerter
+      .filter((w): w is string => typeof w === 'string')
+      .map((w) => w.trim().toLowerCase().slice(0, 40))
+      .filter((w) => w !== '')
+      .slice(0, 20)
+    : [...basis.szenenWoerter];
+  return { enabled: typeof o.enabled === 'boolean' ? o.enabled : basis.enabled, befehle, szenenWoerter };
 }
 
 function isValidRule(rule: unknown): rule is TriggerRule {
@@ -538,6 +564,7 @@ export class SettingsStore {
       merged.orakelChance = orakelZahl(raw.orakelChance, 2, 137500);
       merged.orakelGlueck = orakelZahl(raw.orakelGlueck, 0, 1000);
       merged.befehlLinks = befehlLinksNormalisieren(raw.befehlLinks);
+      merged.crew = crewKonfigLesen(raw.crew, DEFAULT_CREW_CONFIG);
       const gw = raw.giveaway as Record<string, unknown> | undefined;
       merged.giveaway = {
         enabled: typeof gw?.enabled === 'boolean' ? gw.enabled : false,
@@ -821,6 +848,7 @@ export function sanitizeSettingsPatch(patch: unknown, current: StudioSettings): 
       url: typeof s.url === 'string' ? s.url.slice(0, 200) : cur.url,
     };
   }
+  if (typeof p.crew === 'object' && p.crew !== null) allowed.crew = crewKonfigLesen(p.crew, current.crew);
   if (typeof p.giveaway === 'object' && p.giveaway !== null) {
     const g = p.giveaway as Record<string, unknown>;
     const cur = current.giveaway;

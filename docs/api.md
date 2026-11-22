@@ -32,7 +32,7 @@ curl "http://127.0.0.1:27415/api/status?token=DEIN_TOKEN"
   "stats": { "viewers": 342, "likes": 555, "gifts": 12, "coins": 4038, "follows": 3, "comments": 87 },
   "game": { "kind": "quiz", "state": { /* … */ } },  // oder null
   "boss": { "active": false },
-  "actions": ["play_sound", "speak", "start_game", "stop_game", "reveal_game", "start_boss", "stop_boss"]
+  "actions": ["play_sound", "speak", "start_game", "stop_game", "reveal_game", "start_boss", "stop_boss", "start_crew_boss", "crew_test"]
 }
 ```
 
@@ -67,6 +67,8 @@ curl -X POST "…/api/action?token=…" -d '{"kind":"stop_game"}'
 | `stop_game`   | —                                        | laufendes Spiel beenden                  |
 | `reveal_game` | —                                        | Quiz auflösen                            |
 | `start_boss` / `stop_boss` | —                           | Stream-Boss starten/beenden              |
+| `start_crew_boss`          | —                           | Crew-Eidechsen: Käpt'n ExE starten (nur in Start-/Pause-/End-Szene; sonst `ok:false` mit Grund) |
+| `crew_test`                | —                           | Crew-Eidechsen: 5 Test-Figuren an Deck (nur im Speicher) |
 
 Antwort: `{ "ok": true }` oder `{ "ok": false, "error": "…" }`.
 
