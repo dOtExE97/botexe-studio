@@ -7,6 +7,7 @@
 // Chat heissen deshalb durchgaengig „emote" (.bx-cb-emote).
 import { textMitStickern, hatInhalt } from './sticker-text.js';
 import { haengeTextAn, setzeTextMitEmojis } from './emoji-bild.js';
+import { istInfinite, ensureInfiniteStil, infiniteFarbe, kantenVersatz } from './thema-infinite.js';
 
 const STYLE_ID = 'bx-cb-style';
 const CSS = `
@@ -389,6 +390,58 @@ html .bx-frameless .bx-cb:not(.bx-cb-sticker) .bx-cb-text { -webkit-text-stroke:
   .bx-premium .bx-cb-piraten .bx-cb-msg.bx-hit { animation: bx-cb-pt-ein 300ms ease-out backwards; } }
 `;
 function ensureStyle() { if (!document.getElementById(STYLE_ID)) { const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s); } }
+
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Gilt für die Karten-Stile „piraten" und „schatzkiste": ein Glas-Panel
+// „CREW-FUNK" im Entwurf-Look, Nachrichten gleiten von rechts herein und
+// blitzen kurz cyan auf. Beim Stil „piraten" (Chat über dem Spiel) blendet das
+// Panel aus, solange keine Nachricht steht — wie vorher die nackten Karten.
+// Die HUD-Ecken stehen um --ifx-aus nach außen; das Panel ist genau so weit
+// eingerückt, damit nichts aus der Box ragt.
+const IFX_STYLE_ID = 'bx-cb-ifx';
+const CSS_IFX = `
+.ifx-ck { position: absolute; inset: 0; overflow: hidden; container-type: size; pointer-events: none;
+  --ifx-aus: clamp(3px, 1.2cqmin, 7px); --ifx-l: clamp(10px, 4.6cqmin, 26px); --ifx-s: clamp(2px, .55cqmin, 3px);
+  --tag-fs: calc(clamp(9px, min(2.7cqi, 4.6cqh), 15px) * var(--bx-fs, 1)); }
+.ifx-ck-pn { left: var(--ifx-aus); right: var(--ifx-aus); bottom: var(--ifx-aus); top: calc(var(--ifx-aus) + var(--tag-fs) * 1.05);
+  transition: opacity 500ms ease; }
+.ifx-ck-tag { left: calc(var(--ifx-aus) + 4.6cqmin); top: var(--ifx-aus); max-width: calc(100% - 9cqmin); font-size: var(--tag-fs);
+  transition: opacity 500ms ease; }
+.ifx-ck-titel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ifx-auto.ifx-leer .ifx-ck-pn, .ifx-auto.ifx-leer .ifx-ck-tag { opacity: 0; }
+.ifx-ck .ifx-cb { inset: calc(var(--ifx-aus) + var(--tag-fs) * 2.1 + clamp(3px, 1.4cqmin, 10px)) calc(var(--ifx-aus) + clamp(5px, 2.6cqmin, 20px)) calc(var(--ifx-aus) + clamp(5px, 2.4cqmin, 18px));
+  gap: clamp(4px, 1.6cqh, 12px); z-index: 3;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8%); mask-image: linear-gradient(to bottom, transparent, #000 8%); }
+.ifx-cb .bx-cb-msg { position: relative; flex: none; align-items: flex-start; gap: clamp(6px, 2cqi, 14px);
+  padding: clamp(5px, 1.9cqh, 12px) clamp(8px, 2.8cqi, 16px) clamp(6px, 2.1cqh, 13px) clamp(8px, 2.6cqi, 15px); border-radius: 4px;
+  background-color: transparent; background-image: linear-gradient(90deg, rgba(139,92,255,.17), rgba(255,255,255,.035));
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: inset clamp(2px, .5cqi, 3px) 0 0 #8b5cff, inset 0 1px 0 rgba(255,255,255,.06);
+  transform: none; opacity: 1; transform-origin: right center;
+  animation: ifx-cb-msg 600ms cubic-bezier(.2,.8,.2,1) backwards;
+  transition: opacity 600ms ease, filter 600ms ease; }
+.ifx-cb .bx-cb-msg:nth-last-child(n+4) { filter: brightness(.86) saturate(.9); }
+.ifx-cb .bx-cb-msg:nth-last-child(n+6) { opacity: .82; filter: brightness(.74) saturate(.8); }
+.ifx-cb .bx-cb-msg.fade { animation: ifx-cb-raus 440ms ease-in forwards; }
+.ifx-cb .bx-cb-pic { width: clamp(20px, min(8.6cqi, 10.4cqh), 50px); margin-top: .1em;
+  box-shadow: 0 0 0 2px #4fe6ff, 0 0 0 3.5px rgba(5,4,26,.95), 0 0 10px 1px rgba(79,230,255,.45); }
+.ifx-cb .bx-cb-body { flex: 1 1 auto; min-width: 0; }
+.ifx-cb .bx-cb-name { display: flex; align-items: center; gap: .3em; min-width: 0; margin-bottom: .1em;
+  font-family: var(--bx-font-body), 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-weight: 700;
+  font-size: calc((clamp(11px, min(4.4cqi, 5.4cqh), 24px)) * var(--bx-fs, 1)); line-height: 1.15;
+  text-transform: none; letter-spacing: .04em; text-shadow: 0 0 .7em currentColor, 0 1px 2px rgba(5,4,26,.9); }
+.ifx-cb .bx-cb-text { font-family: var(--bx-font-body), 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-weight: 600; color: var(--bx-text, #f2f0ff); letter-spacing: .005em;
+  font-size: calc((clamp(12px, min(5.6cqi, 7cqh), 29px)) * var(--bx-fs, 1)); line-height: 1.24;
+  text-shadow: 0 1px 2px rgba(5,4,26,.85); }
+.ifx-cb .bx-cb-emote { height: 1.32em; vertical-align: -0.3em; border-radius: 4px; }
+.ifx-cb .bx-cb-emote-leer { width: 1.32em; }
+@keyframes ifx-cb-msg {
+  from { opacity: 0; transform: translateX(60px); background-color: rgba(79,230,255,.33); }
+  70% { background-color: rgba(79,230,255,.12); } }
+@keyframes ifx-cb-raus { to { opacity: 0; transform: translateX(-18px); } }
+html .bx-frameless .ifx-cb .bx-cb-msg { background-image: none; }
+`;
 /** Piraten-Namensfarben: warm und hell, alle lesbar auf dunklem Violett.
  *  Lavendel und Himmelblau halten den Twitch-Ton, der Rest ist Laternenlicht. */
 const PIRATEN_FARBEN = ['#ffc94d', '#ff8f5e', '#ff74ad', '#7fdcff', '#a6f58a', '#ffe28f', '#c7a2ff', '#5ef0c6', '#ffb36b', '#ff9fd8', '#bf94ff', '#f7d774'];
@@ -625,7 +678,20 @@ export default class ChatBox {
     this.el.className = this.style === 'schatzkiste' ? 'bx-cb bx-cb-piraten bx-cb-schatzkiste'
       : `bx-cb${this.style !== 'glas' ? ` bx-cb-${this.style}` : ''}`;
     this.szene = null;
-    if (this.style === 'schatzkiste') {
+    // Thema „Infinite": dieselben Karten, aber im Glas-Panel „CREW-FUNK".
+    this.ifx = this.karten && istInfinite();
+    if (this.ifx) {
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      this.el.className = 'bx-cb ifx-cb';
+      this.szene = document.createElement('div');
+      this.szene.className = `ifx ifx-ck${this.style === 'piraten' ? ' ifx-auto ifx-leer' : ''}`;
+      this.szene.innerHTML = '<div class="ifx-pn ifx-ck-pn"><div class="ifx-glanz"></div></div>'
+        + '<div class="ifx-tag ifx-ck-tag"><i></i><span class="ifx-ck-titel"></span></div>';
+      const eigen = typeof props.kistenTitel === 'string' ? props.kistenTitel.trim() : '';
+      this.szene.querySelector('.ifx-ck-titel').textContent = eigen && eigen.toUpperCase() !== 'CHAT AN DECK' ? eigen : 'CREW-FUNK';
+      this.szene.querySelector('.ifx-ck-pn').style.setProperty('--ifx-k', kantenVersatz());
+      this.szene.appendChild(this.el);
+    } else if (this.style === 'schatzkiste') {
       this.szene = document.createElement('div');
       this.szene.className = 'bx-ck';
       this.szene.innerHTML = kisteHtml();
@@ -675,7 +741,7 @@ export default class ChatBox {
    *  400 ms, gibt es nur das Hüpfen — keine Münzflut im DOM. */
   kistenBump() {
     const sz = this.szene;
-    if (!sz || this.stillBefuellen || !sz.isConnected) return;
+    if (!sz || this.ifx || this.stillBefuellen || !sz.isConnected) return;
     sz.classList.remove('bx-ck-bump');
     void sz.offsetWidth;
     sz.classList.add('bx-ck-bump');
@@ -704,6 +770,8 @@ export default class ChatBox {
    *  Bewusst KEINE Schrift-Anpassung: die Zeilenhöhe darf nicht bei jeder
    *  neuen Nachricht springen. */
   fit() {
+    // Thema „Infinite", Stil „piraten": Panel nur zeigen, solange etwas dasteht.
+    if (this.ifx) this.szene.classList.toggle('ifx-leer', this.el.children.length === 0);
     let box = this.el.clientHeight;
     // Schatzkiste: Die Liste hat Innenabstand — der zählt nicht als Platz für
     // Karten, sonst ragt die oberste halb über den Muldenrand.
@@ -755,7 +823,7 @@ export default class ChatBox {
       if (zeichen) nameEl.insertBefore(zeichen, nameEl.firstChild);
     }
     // Sticker-Stil hat helle Bubbles → dunklere Namensfarbe, sonst unlesbar.
-    nameEl.style.color = this.karten ? piratenFarbe(name)
+    nameEl.style.color = this.ifx ? infiniteFarbe(name) : this.karten ? piratenFarbe(name)
       : this.style === 'sticker' ? nameColor(name).replace('88% 70%', '80% 34%') : nameColor(name);
     fuelleText(msg.querySelector('.bx-cb-text'), event.text, stickerListe, this.emojiBilder);
     avSet(msg.querySelector('.bx-cb-pic'), name, event.user?.profilePic);

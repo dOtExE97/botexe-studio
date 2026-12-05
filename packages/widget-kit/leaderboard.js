@@ -1,5 +1,7 @@
 // leaderboard.js — Top-Liste (Gifter/Liker) mit 3 Stilen.
 // props: { source?: 'gifts'|'likes'|'twitch', limit?, title?, accent?, style? }
+import { istInfinite, ensureInfiniteStil, kantenVersatz, KRISTALL_URL } from './thema-infinite.js';
+
 const STYLE_ID = 'bx-lb-style';
 const CSS = `
 .bx-lb { position: absolute; inset: 0; display: flex; flex-direction: column; font-family: var(--bx-font-body);
@@ -392,6 +394,47 @@ function setzeText(el, wert) {
 }
 
 function ensureStyle() { if (!document.getElementById(STYLE_ID)) { const s=document.createElement('style'); s.id=STYLE_ID; s.textContent=CSS; document.head.appendChild(s); } }
+
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Ersetzt beim Stil „schatz" das Holz-Podest: Glas-Panel „TOP CREW", die
+// Plätze als schlichte Zeilen (Name links, Kristall-Zähler rechts), Platz 1
+// mit cyanem Licht. Das Panel ist um --ifx-aus eingerückt (HUD-Ecken).
+const IFX_STYLE_ID = 'bx-lb-ifx';
+const CSS_IFX = `
+.bx-lb.ifx-lb { inset: var(--ifx-aus); padding: clamp(4px, 3.4cqh, 14px) clamp(6px, 2.4cqi, 18px) clamp(4px, 3cqh, 12px);
+  gap: clamp(3px, 2.6cqh, 10px); --ifx-r: 6px; }
+.ifx-lb { --ifx-aus: clamp(3px, 1.4cqmin, 7px); --ifx-l: clamp(10px, 6cqmin, 26px); --ifx-s: clamp(2px, .8cqmin, 3px); }
+.ifx-lb .bx-lb-title { position: relative; z-index: 3; align-self: flex-start; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: .55em; white-space: nowrap; box-sizing: border-box; margin: 0; border: none;
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .12em; line-height: 1; text-transform: uppercase;
+  font-size: calc(clamp(8px, min(7.4cqh, 3.4cqi), 15px) * var(--bx-fs, 1));
+  padding: .5em 1.05em; color: #4fe6ff; background: rgba(7,6,29,.94); box-shadow: inset 0 0 0 1px rgba(79,230,255,.45);
+  clip-path: polygon(.5em 0, 100% 0, calc(100% - .5em) 100%, 0 100%); text-shadow: 0 0 .65em #4fe6ff; }
+.ifx-lb .bx-lb-title::after { display: none; }
+.ifx-lb .bx-lb-title::before { content: ''; flex: none; width: .55em; height: .55em; border-radius: 50%; background: #ff4fd8;
+  box-shadow: 0 0 .6em #ff4fd8; animation: ifx-blink 1.4s infinite; }
+.ifx-lb .bx-lb-list { position: relative; z-index: 3; flex: 1 1 auto; min-height: 0; display: grid;
+  grid-template-rows: repeat(var(--n, 5), minmax(0, 1fr)); gap: clamp(2px, 1.8cqh, 8px); }
+.ifx-lb .bx-lb-row { position: relative; left: auto; right: auto; height: auto; min-height: 0; transform: none !important; container-type: normal;
+  display: flex; align-items: center; gap: .5em; padding: 0 .6em; border-radius: 3px; overflow: hidden;
+  font-size: calc(clamp(9px, min(8.6cqh, 4.4cqi), 20px) * var(--bx-fs, 1)); background: rgba(255,255,255,.035); }
+.ifx-lb .bx-lb-row[data-rank="1"] { background: linear-gradient(90deg, rgba(79,230,255,.22), transparent); box-shadow: inset 2px 0 0 #4fe6ff; }
+.ifx-lb .bx-lb-row[data-rank] .bx-lb-rank { order: 0; height: auto; width: 1.5em; aspect-ratio: auto; flex: none; justify-content: flex-start; background: none; box-shadow: none; border-radius: 0;
+  font-family: var(--bx-font-display); font-size: 1em; color: #aaa4dc; }
+.ifx-lb .bx-lb-row[data-rank="1"] .bx-lb-rank { background: none; box-shadow: none; color: #4fe6ff; text-shadow: 0 0 .6em rgba(79,230,255,.8); }
+.ifx-lb .bx-lb-row[data-rank="1"]::after { display: none; }
+.ifx-lb .bx-lb-pic { order: 1; height: 1.35em; width: 1.35em; flex: none; box-shadow: 0 0 0 1.5px rgba(79,230,255,.7); }
+.ifx-lb .bx-lb-name { order: 2; flex: 1 1 auto; min-width: 0; font-family: var(--bx-font-body); font-weight: 600; font-size: 1em; line-height: 1.1;
+  text-transform: none; color: var(--bx-text, #f2f0ff); text-shadow: 0 1px 2px rgba(5,4,26,.8); }
+.ifx-lb .bx-lb-val { order: 3; flex: none; display: flex; align-items: center; gap: .35em; white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--bx-font-display); font-weight: 400; font-size: .92em; color: #4fe6ff; text-shadow: 0 0 .5em rgba(79,230,255,.55); background: none; padding: 0; }
+.ifx-lb .bx-lb-val::before { content: ''; flex: none; width: .78em; height: 1em; background: ${KRISTALL_URL} center / contain no-repeat;
+  filter: drop-shadow(0 0 .2em rgba(79,230,255,.8)); }
+.ifx-lb .bx-lb-empty { grid-row: 1 / -1; height: auto; align-self: center; font-family: var(--bx-font-body); font-weight: 600; letter-spacing: .1em;
+  font-size: calc(clamp(9px, min(8cqh, 3.4cqi), 16px) * var(--bx-fs, 1)); color: #aaa4dc; text-align: center; }
+.ifx-lb .bx-lb-row.bx-lb-sz-pop { animation: ifx-lb-pop 900ms ease-out; }
+@keyframes ifx-lb-pop { 0% { background-color: rgba(79,230,255,.45); } 100% { background-color: transparent; } }
+`;
 const fmt = (n) => (n >= 1000 ? `${(n/1000).toFixed(n>=10000?0:1)}K` : String(n));
 const STYLES = new Set(['glas', 'neon', 'bars', 'arcade', 'podium', 'pills', 'royal', 'treppe', 'nummern', 'schatz']);
 const deZahl = (n) => Math.round(Number(n) || 0).toLocaleString('de-DE');
@@ -453,14 +496,22 @@ export default class Leaderboard {
     this.showPic = props.showPic !== false;
     this.el = document.createElement('div');
     const schatz = this.style === 'schatz';
+    // Thema „Infinite" ersetzt nur das Schatz-Podest (Logik bleibt „schatz").
+    this.ifx = schatz && istInfinite();
     this.el.className = `bx-lb bx-st-${this.style}${this.q.klasse}${schatz && !this.showPic ? ' bx-lb-ohnebild' : ''}`;
+    if (this.ifx) {
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      this.el.className = 'bx-lb ifx ifx-lb ifx-pn';
+      this.el.style.setProperty('--n', String(this.limit));
+      this.el.style.setProperty('--ifx-k', kantenVersatz());
+    }
     // Schatz-Podest: eigener, freundlicher Leertext für alle Quellen.
-    this.leer = schatz ? 'Noch keine Schätze – sei der Erste!' : this.q.leer;
+    this.leer = this.ifx ? 'Noch niemand hier – sei der Erste!' : schatz ? 'Noch keine Schätze – sei der Erste!' : this.q.leer;
     this.el.innerHTML = `<div class="bx-lb-title"></div><div class="bx-lb-list"><div class="bx-lb-empty"></div></div>`;
     this.el.querySelector('.bx-lb-empty').textContent = this.leer;
     // Schatz-Stil: eigener Titel auf der Plakette und eigene Schriften — beides
     // nur, solange der Nutzer nichts Eigenes gesetzt hat.
-    this.el.querySelector('.bx-lb-title').textContent = props.title || (schatz ? 'Top Piraten' : this.q.titel);
+    this.el.querySelector('.bx-lb-title').textContent = props.title || (this.ifx ? 'Top Crew' : schatz ? 'Top Piraten' : this.q.titel);
     if (schatz && !props.fontFamily) {
       this.el.style.setProperty('--bx-font-display', "'Lilita One', 'Arial Black'");
       this.el.style.setProperty('--bx-font-body', "'Saira Semi Condensed', 'Arial Narrow'");

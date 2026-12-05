@@ -20,6 +20,8 @@
 // props: { labelSiege?, labelKills?, standardZaehler?: 'kills'|'siege',
 //          zuruecksetzen?: boolean, fontFamily?, textColor? }
 
+import { istInfinite, ensureInfiniteStil, setzeInfiniteSchriften, kantenVersatz, IFX_SYMBOL, KRISTALL_URL } from './thema-infinite.js';
+
 const STYLE_ID = 'bx-pz-style';
 
 const MASERUNG = "url(\"data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='100'%3E %3Cfilter id='m' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.3' numOctaves='3' seed='7' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.14 0 0 0 0 0.06 0 0 0 0 0.01 0 0 0 2.2 -1.0'/%3E%3C/filter%3E %3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E\")";
@@ -245,6 +247,49 @@ function halbe(klasse) {
   return h;
 }
 
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Zwei Glas-Chips wie im Entwurf: oben die kleine Überschrift, darunter Symbol
+// (Krone cyan / Fadenkreuz magenta) und die Zahl in Lilita. Die Klappziffer-
+// Mechanik bleibt (gleiche Klassen, gleiche Zeiten), nur die Optik wechselt.
+// Panel je Chip um --ifx-aus eingerückt — die HUD-Ecken bleiben in der Box.
+const IFX_STYLE_ID = 'bx-pz-ifx';
+const CSS_IFX = `
+.ifx-pz .bx-pz-tafel { --ifx-aus: clamp(3px, 4.5cqh, 7px); --ifx-l: clamp(8px, 18cqh, 22px); --ifx-s: clamp(2px, 2.4cqh, 3px); }
+.ifx-pz-pn { inset: var(--ifx-aus); }
+.ifx-pz .bx-pz-tafel.bx-pz-tick .ifx-pz-pn, .ifx-pz .bx-pz-tafel.bx-pz-sieg .ifx-pz-pn { animation: ifx-pz-auf 800ms ease-out; }
+.ifx-pz .bx-pz-titel { position: absolute; z-index: 3; left: 10%; right: 10%; top: 19cqh; display: block; text-align: center;
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .14em; color: #aaa4dc; text-shadow: none;
+  font-size: calc(clamp(7px, 11.5cqh, 14px) * var(--bx-fs, 1)); }
+.ifx-pz-reihe { position: absolute; z-index: 3; left: 8%; right: 8%; top: 38cqh; bottom: 14cqh; display: flex; align-items: center; justify-content: center; gap: 9cqh; }
+.ifx-pz-sym { flex: none; height: 34cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
+.ifx-pz-sym svg { display: block; width: 100%; height: 100%; }
+.ifx-pz [data-zaehler="siege"] .ifx-pz-sym { color: #4fe6ff; }
+.ifx-pz [data-zaehler="kills"] .ifx-pz-sym { color: #ff4fd8; }
+.ifx-pz .bx-pz-tafel.bx-pz-tick .ifx-pz-sym { animation: ifx-pz-tick 520ms cubic-bezier(.2,1.5,.4,1); }
+.ifx-pz .bx-pz-tafel.bx-pz-sieg .ifx-pz-sym { animation: ifx-pz-sieg 1100ms cubic-bezier(.2,1.5,.4,1); }
+.ifx-pz .bx-pz-flip { position: relative; right: auto; bottom: auto; height: 44cqh; min-width: .9em; padding: 0 .05em;
+  font-size: calc(clamp(12px, 40cqh, 56px) * var(--bx-fs, 1)); background: none; box-shadow: none; }
+.ifx-pz .bx-pz-h.o, .ifx-pz .bx-pz-h.u { background: none; }
+.ifx-pz .bx-pz-h b, .ifx-pz .bx-pz-h.u b { color: var(--bx-text, #f2f0ff); text-shadow: 0 0 .4em #8b5cff, 0 .05em 0 #2a1870; }
+.ifx-pz .bx-pz-klappe.o, .ifx-pz .bx-pz-klappe.u { background: rgba(17,12,51,.92); }
+.ifx-pz .bx-pz-fuge { display: none; }
+.ifx-pz .bx-pz-funke { left: 50%; top: 55cqh; background: radial-gradient(circle, #fff 0 20%, #4fe6ff 45%, transparent 70%); }
+.ifx-pz .bx-pz-konfetti { box-shadow: 0 0 1.4cqh currentColor; border-radius: .3cqh; }
+.ifx-pz .bx-pz-konfetti:nth-child(3n) { background: #4fe6ff !important; color: #4fe6ff; }
+.ifx-pz .bx-pz-konfetti:nth-child(3n+1) { background: #ff4fd8 !important; color: #ff4fd8; }
+.ifx-pz .bx-pz-konfetti:nth-child(3n+2) { background: #b79cff !important; color: #b79cff; }
+.ifx-pz .bx-pz-muenze { width: 6cqh; height: 8cqh; border-radius: 0; box-shadow: none;
+  background: ${KRISTALL_URL} center / contain no-repeat; filter: drop-shadow(0 0 1.5cqh #4fe6ff); }
+.ifx-pz .bx-pz-band span { color: #fff; -webkit-text-stroke: 0; padding: .2em .9em .16em;
+  text-shadow: 0 0 .4em #4fe6ff, 0 .08em 0 #2a1870;
+  background: linear-gradient(90deg, rgba(17,12,51,.94), rgba(42,24,112,.96), rgba(17,12,51,.94));
+  clip-path: polygon(.5em 0, calc(100% - .5em) 0, 100% 50%, calc(100% - .5em) 100%, .5em 100%, 0 50%);
+  box-shadow: inset 0 0 0 1px rgba(79,230,255,.75), 0 0 1em rgba(79,230,255,.4); }
+@keyframes ifx-pz-auf { 0% { filter: brightness(1); } 20% { filter: brightness(1.6) saturate(1.2); } 100% { filter: brightness(1); } }
+@keyframes ifx-pz-tick { 0% { transform: none; } 25% { transform: scale(1.25) rotate(-10deg); } 55% { transform: scale(1.05) rotate(6deg); } 100% { transform: none; } }
+@keyframes ifx-pz-sieg { 0% { transform: none; } 18% { transform: scale(1.5) rotate(-8deg); } 45% { transform: scale(1.2) rotate(6deg); } 100% { transform: none; } }
+`;
+
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style');
@@ -266,7 +311,13 @@ export default class PiratenZaehler {
     this.stand = this.preview ? { siege: 3, kills: 12 } : this.lade();
     this.el = document.createElement('div');
     this.el.className = 'bx-pz';
-    if (!p.fontFamily) {
+    // Thema „Infinite": Glas-Chips statt Holztafeln, Logik unverändert.
+    this.ifx = istInfinite();
+    if (this.ifx) {
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      this.el.className = 'bx-pz ifx ifx-pz';
+      setzeInfiniteSchriften(this.el, p);
+    } else if (!p.fontFamily) {
       this.el.style.setProperty('--bx-font-display', "'Lilita One', 'Arial Black'");
       this.el.style.setProperty('--bx-font-body', "'Saira Semi Condensed', 'Arial Narrow'");
     }
@@ -281,11 +332,16 @@ export default class PiratenZaehler {
       t.className = 'bx-pz-tafel';
       t.dataset.zaehler = z;
       t.style.setProperty('--i', String(i));
-      t.innerHTML = '<div class="bx-pz-brett"></div>'
+      t.innerHTML = this.ifx
+        ? '<div class="ifx-pn ifx-pz-pn"><div class="ifx-glanz"></div></div>'
+          + '<span class="bx-pz-titel"></span>'
+          + `<div class="ifx-pz-reihe"><div class="ifx-pz-sym">${z === 'siege' ? IFX_SYMBOL.krone : IFX_SYMBOL.fadenkreuz}</div><div class="bx-pz-flip"></div></div>`
+        : '<div class="bx-pz-brett"></div>'
         + '<div class="bx-pz-plakette"><span class="bx-pz-titel"></span><i class="bx-pz-glanz"></i></div>'
         + '<div class="bx-pz-schein"><i class="bx-pz-strahlen"></i></div>'
         + `<div class="bx-pz-med">${SYMBOLE[z]}</div>`
         + '<div class="bx-pz-flip"></div>';
+      if (this.ifx) t.querySelector('.ifx-pz-pn').style.setProperty('--ifx-k', kantenVersatz());
       t.querySelector('.bx-pz-titel').textContent = titel[z];
       const flip = t.querySelector('.bx-pz-flip');
       const mass = document.createElement('span');

@@ -7,6 +7,8 @@
 // Originalgrafiken gehören Epic und kommen deshalb NIE ins Repo — ohne Bild
 // zeichnet das Widget eine eigene Goldmünze.
 // props: { titel?, unterzeile?, chance?, zeigeChance?, tokenId?, kisteId? }
+import { istInfinite, ensureInfiniteStil, kantenVersatz, kristallSvg, kapselSvg } from './thema-infinite.js';
+
 const STYLE_ID = 'bx-pb-style';
 const CSS = `
 .bx-pb { position:absolute; inset:0; container-type:size; display:flex; align-items:center; justify-content:center; }
@@ -80,6 +82,59 @@ const CSS = `
 .bx-pb.jubel .bx-pb-blitz { animation: bx-pb-blitz 900ms ease-out; }
 @keyframes bx-pb-blitz { 0% { opacity:1 } 100% { opacity:0 } }
 `;
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Glas-Panel statt Goldplakette, links der drehende ∞-Splitter-Kristall statt
+// Token, rechts eine Tech-Kapsel statt Kiste (beides Inline-SVG, keine
+// Bilder). Texte: nur die Piraten-Standardtexte werden ersetzt; eine Zeile mit
+// Quote gibt es im Thema nie. Panel um --ifx-aus eingerückt (HUD-Ecken).
+const IFX_STYLE_ID = 'bx-pb-ifx';
+export const PIRATEN_BANNER_TITEL = 'FOLLOW = KISTEN BIS ZUM TOKEN';
+export const PIRATEN_BANNER_UNTER = 'Folge und erfahre, in welcher Kiste dein Piraten-Token liegt';
+export const CREW_BANNER_TITEL = 'FOLLOW = KAPSELN BIS ZUM SPLITTER';
+export const CREW_BANNER_UNTER = 'Folg und sieh, in welcher Kapsel dein Splitter steckt';
+const CSS_IFX = `
+.ifx-pb { position: absolute; inset: 0; container-type: size; overflow: hidden;
+  --ifx-aus: clamp(3px, 5cqh, 7px); --ifx-l: clamp(10px, 22cqh, 26px); --ifx-s: clamp(2px, 2.6cqh, 3px); }
+.ifx-pb-plak { inset: var(--ifx-aus); display: flex; align-items: center; gap: 9cqh; padding: 0 5cqh 0 6cqh; overflow: hidden; }
+.ifx-pb-plak > * { position: relative; z-index: 3; }
+.ifx-pb-plak > .ifx-glanz { position: absolute; z-index: 1; }
+.ifx-pb-tok { flex: none; height: 76cqh; aspect-ratio: 100 / 130; perspective: 200cqh; }
+.ifx-pb-halo { position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(circle, rgba(79,230,255,.45), transparent 65%); animation: ifx-puls 2.4s ease-in-out infinite; }
+.ifx-pb-tok .ifx-kristall { position: absolute; inset: 0; width: 100%; height: 100%; animation: ifx-drehen 6s linear infinite; }
+.ifx-pb-funkel { position: absolute; width: 14cqh; aspect-ratio: 1; background: #fff; filter: drop-shadow(0 0 1cqh #fff);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: ifx-funkel 2s ease-in-out infinite; }
+.ifx-pb-funkel.a { left: -12%; top: 12%; }
+.ifx-pb-funkel.b { right: -6%; top: 56%; animation-delay: .7s; }
+.ifx-pb-funkel.c { left: 30%; bottom: -10%; animation-delay: 1.3s; }
+.ifx-pb-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4cqh; }
+.ifx-pb-titel { display: flex; align-items: center; gap: .32em; white-space: nowrap; line-height: 1;
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .02em; color: #f2f0ff;
+  font-size: calc(clamp(10px, min(24cqh, 4.6cqi), 160px) * var(--bx-fs, 1)); }
+.ifx-pb-pille { padding: .2em .5em .16em; border-radius: 3px; color: #fff; background: #ff4fd8; box-shadow: 0 0 .7em #ff4fd8; font-size: .9em; }
+.ifx-pb-gleich { color: #aaa4dc; }
+.ifx-pb-rest { color: #f2f0ff; text-shadow: 0 0 .5em rgba(139,92,255,.9); }
+.ifx-pb-unter { white-space: nowrap; line-height: 1.15; color: #aaa4dc; font-family: var(--bx-font-body); font-weight: 600; letter-spacing: .02em;
+  font-size: calc(clamp(8px, min(15cqh, 2.9cqi), 90px) * var(--bx-fs, 1)); }
+.ifx-pb-kapselbox { flex: none; display: flex; align-items: center; }
+.ifx-pb-kapsel { flex: none; height: 74cqh; width: auto; aspect-ratio: 120 / 96; animation: ifx-schweben 2.6s ease-in-out infinite alternate; }
+.ifx-pb-blitz { position: absolute !important; z-index: 2 !important; inset: 0; pointer-events: none; opacity: 0; border-radius: inherit;
+  background: radial-gradient(70% 140% at 12% 50%, rgba(79,230,255,.6), rgba(139,92,255,0) 70%); }
+.ifx-pb.jubel .ifx-pb-plak { animation: ifx-pb-hops 900ms cubic-bezier(.2,1.6,.35,1); }
+.ifx-pb.jubel .ifx-pb-tok .ifx-kristall { animation: ifx-pb-wirbel 1.2s cubic-bezier(.2,.8,.3,1); }
+.ifx-pb.jubel .ifx-pb-blitz { animation: ifx-pb-blitz 900ms ease-out; }
+@keyframes ifx-pb-hops { 0% { scale: 1; } 30% { scale: 1.04; } 100% { scale: 1; } }
+@keyframes ifx-pb-wirbel { from { transform: rotateY(0deg); } to { transform: rotateY(1080deg); } }
+@keyframes ifx-pb-blitz { 0% { opacity: 1; } 100% { opacity: 0; } }
+@container (max-aspect-ratio: 3/2) {
+  .ifx-pb-plak { flex-direction: column; justify-content: center; padding: 5cqh 6cqi; gap: 2cqh; }
+  .ifx-pb-tok { height: min(24cqh, 40cqi); }
+  .ifx-pb-txt { flex: 0 1 auto; width: 100%; align-items: center; text-align: center; }
+  .ifx-pb-titel { flex-wrap: wrap; justify-content: center; white-space: normal; font-size: calc(clamp(10px, min(8cqh, 10cqi), 120px) * var(--bx-fs, 1)); }
+  .ifx-pb-unter { white-space: normal; font-size: calc(clamp(8px, min(4cqh, 5cqi), 60px) * var(--bx-fs, 1)); }
+  .ifx-pb-kapsel { height: min(18cqh, 30cqi); }
+}
+`;
+
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s);
@@ -104,6 +159,7 @@ export default class PiratenBanner {
   constructor(root, props, ctx) {
     ensureStyle();
     this.timers = new Set();
+    if (istInfinite()) { this.baueInfinite(root, props); return; }
     const titel = typeof props.titel === 'string' && props.titel.trim() ? props.titel.trim() : 'FOLLOW = KISTEN BIS ZUM TOKEN';
     const unter = typeof props.unterzeile === 'string' ? props.unterzeile.trim() : 'Folge und erfahre, in welcher Kiste dein Piraten-Token liegt';
     const chance = Math.max(2, Math.round(Number(props.chance)) || 137500);
@@ -147,6 +203,52 @@ export default class PiratenBanner {
     root.appendChild(this.el);
 
     // Texte notfalls verkleinern, damit nichts aus der Plakette läuft
+    this.ro = new ResizeObserver(() => this.fit());
+    this.ro.observe(this.el);
+    this.fit();
+  }
+
+  /** Thema „Infinite": Glas-Panel mit Kristall und Kapsel (gleiches fit/onEvent wie der Piraten-Look). */
+  baueInfinite(root, props) {
+    ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+    const roh = typeof props.titel === 'string' ? props.titel.trim() : '';
+    const titel = !roh || roh.toUpperCase() === PIRATEN_BANNER_TITEL ? CREW_BANNER_TITEL : roh;
+    const unter = typeof props.unterzeile !== 'string' ? CREW_BANNER_UNTER
+      : props.unterzeile.trim() === PIRATEN_BANNER_UNTER ? CREW_BANNER_UNTER : props.unterzeile.trim();
+
+    this.el = el('div', 'ifx ifx-pb');
+    const plak = el('div', 'ifx-pn ifx-pb-plak');
+    plak.style.setProperty('--ifx-k', kantenVersatz());
+    plak.appendChild(el('div', 'ifx-glanz'));
+    const tok = el('div', 'ifx-pb-tok');
+    tok.innerHTML = `<i class="ifx-pb-halo"></i>${kristallSvg()}<i class="ifx-pb-funkel a"></i><i class="ifx-pb-funkel b"></i><i class="ifx-pb-funkel c"></i>`;
+    plak.appendChild(tok);
+
+    const txt = el('div', 'ifx-pb-txt');
+    const t = el('div', 'ifx-pb-titel');
+    const i = titel.indexOf('=');
+    if (i > 0) {
+      t.appendChild(el('span', 'ifx-pb-pille', titel.slice(0, i).trim()));
+      t.appendChild(el('span', 'ifx-pb-gleich', '='));
+      const rest = titel.slice(i + 1).trim();
+      if (rest) t.appendChild(el('span', 'ifx-pb-rest', rest));
+    } else t.appendChild(el('span', 'ifx-pb-rest', titel));
+    txt.appendChild(t);
+    const zeilen = [];
+    if (unter) zeilen.push(el('div', 'ifx-pb-unter', unter));
+    for (const z of zeilen) txt.appendChild(z);
+    plak.appendChild(txt);
+    this.titel = t; this.zeilen = zeilen;
+
+    // Kapsel nur, wo vorher eine Kiste stand (Kistenbild gewählt).
+    if (props.kisteId) {
+      const k = el('div', 'ifx-pb-kapselbox');
+      k.innerHTML = kapselSvg('ifx-pb-kapsel');
+      plak.appendChild(k);
+    }
+    plak.appendChild(el('div', 'ifx-pb-blitz'));
+    this.el.appendChild(plak);
+    root.appendChild(this.el);
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(this.el);
     this.fit();

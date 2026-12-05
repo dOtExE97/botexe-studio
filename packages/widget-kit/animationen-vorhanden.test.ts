@@ -22,10 +22,15 @@ const VON_AUSSEN = new Set(['none', 'inherit', 'initial', 'unset', 'revert']);
 test('jede benutzte Animation hat auch ihre @keyframes', () => {
   const fehlend: string[] = [];
   const basisNamen = new Set([...BASIS.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1] as string));
+  // Der Thema-Baukasten (thema-infinite.js) hängt seine Keyframes selbst ein,
+  // bevor ein Widget seine Thema-Regeln einhängt — sie gelten für jede Datei,
+  // die ihn importiert.
+  const themaNamen = new Set([...readFileSync(join(HIER, 'thema-infinite.js'), 'utf-8').matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1] as string));
 
   for (const datei of readdirSync(HIER).filter((f) => f.endsWith('.js'))) {
     const quelle = readFileSync(join(HIER, datei), 'utf-8');
     const eigene = new Set([...quelle.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1] as string));
+    if (/from\s+'\.\/thema-infinite\.js'/.test(quelle)) for (const n of themaNamen) eigene.add(n);
 
     // `animation:` und `animation-name:` — der erste Wert einer Kurzschreibweise
     // ist in diesem Paket durchgehend der Name.

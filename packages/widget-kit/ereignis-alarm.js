@@ -20,6 +20,10 @@
 import { MOTIVE, GEBUENDELT, baueUrl, baueUserText, escapeHtml, trifftAusloeser, waehleMotiv, motivZuId, ensureStyle as ensureHerzStyle } from './herz-alarm.js';
 import { ANIMATIONEN, erzeugeRenderer, ladeSchrift } from './alarm-anim.js';
 import { wuerfleKiste, ORAKEL_CHANCE, ORAKEL_MAX } from './orakel-kiste.js';
+// Thema „Infinite“ (nur mit ?thema=infinite an der Overlay-URL): eigener Renderer
+// für die vier Twitch-Piraten-Animationen — gleiche Dauer, gleiche Sounds.
+import { erzeugeInfiniteRenderer, INFINITE_ALARME } from './infinite-alarm.js';
+import { istInfinite, ladeInfiniteSchriften } from './thema-infinite.js';
 
 /** Je Art die Prop-Namen ihrer Einstellungen (ausgeschrieben, damit der
  *  Feld-Wächter sie findet) und die Standard-Animation. */
@@ -386,6 +390,8 @@ export default class EreignisAlarm {
     this.ctx = ctx || {};
     this.props = props || {};
     this.cfg = normalisiereCfg(this.props);
+    this.infinite = istInfinite();
+    if (this.infinite) ladeInfiniteSchriften();
     if (this.props.accent) root.style.setProperty('--bx-accent', this.props.accent);
     this.schlange = new Warteschlange(MAX_WARTEND);
     this.merker = neuerMerker();
@@ -645,7 +651,8 @@ export default class EreignisAlarm {
   starteCanvas(eintrag, stumm) {
     try {
       const id = eintrag.plan.id;
-      this.renderer = erzeugeRenderer(id, alarmDaten(eintrag.art, eintrag.event, eintrag.extra));
+      const fabrik = this.infinite && INFINITE_ALARME.has(id) ? erzeugeInfiniteRenderer : erzeugeRenderer;
+      this.renderer = fabrik(id, alarmDaten(eintrag.art, eintrag.event, eintrag.extra));
       const dauer = Number(this.renderer.dauer) > 0 ? Number(this.renderer.dauer) : 6;
       const g = this.canvas.getContext('2d');
       if (!g) throw new Error('kein 2D-Kontext');

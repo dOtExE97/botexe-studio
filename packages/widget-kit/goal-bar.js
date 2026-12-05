@@ -6,6 +6,9 @@
 // follower_stand, kommt beim Laden per Sticky-Replay), dazwischen +1 je Twitch-Follow.
 // Stil 'schatzkarte': eigene Szene in goal-schatzkarte.js (Pergament, Schiff, Truhe).
 import Schatzkarte from './goal-schatzkarte.js';
+// Thema „Infinite“ (nur mit ?thema=infinite an der Overlay-URL): Energiebalken statt Schatzkarte.
+import GoalInfinite from './goal-infinite.js';
+import { istInfinite } from './thema-infinite.js';
 
 const STYLE_ID = 'bx-gb-style';
 /* --u = „1px bei Standardgröße" (560×80). cqmin (kurze Seite) war hier falsch:
@@ -191,7 +194,8 @@ export default class GoalBar {
     const style = ['glas', 'arcade', 'slim', 'thermo', 'akku', 'ring', 'schatzkarte'].includes(props.style) ? props.style : 'glas';
     if (style === 'schatzkarte') {
       const einheit = typeof props.einheit === 'string' ? props.einheit.trim() : '';
-      this.karte = new Schatzkarte(root, { titel: this.label, einheit, eigeneSchrift: !!props.fontFamily });
+      const Szene = istInfinite() ? GoalInfinite : Schatzkarte;
+      this.karte = new Szene(root, { titel: this.label, einheit, eigeneSchrift: !!props.fontFamily });
       if (ctx && ctx.preview) {
         if (this.metric === TIKTOK_ZIEL) this.showZiel({ fortschritt: 35, ziel: 50, erreicht: false, geschenk: { name: 'Heart Me' } });
         else this.paint(this.metric === TWITCH_FOLLOWER ? Math.min(23, this.target) : Math.round(this.target * 0.46));

@@ -17,6 +17,7 @@
 // props: { plattform?: 'twitch'|'tiktok'|'alle', ignorieren?: string|string[],
 //          dauerMs?: number, titel?: string, fontFamily?, textColor? }
 import { setzeTextMitEmojis } from './emoji-bild.js';
+import { istInfinite, ensureInfiniteStil, setzeInfiniteSchriften, kantenVersatz } from './thema-infinite.js';
 
 const STYLE_ID = 'bx-np-style';
 
@@ -220,6 +221,52 @@ const DEMO = [
   { id: 'd3', name: 'Klabauter_Kalle🏴‍☠️', bild: '' },
 ];
 
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Statt des Holzschilds eine Glas-Karte, die aus dem Portal aufblitzt: links
+// das Profilbild in einem drehenden Portal-Ring (cyan/violett/magenta), oben
+// der Tag „NEU IN DER CREW!", groß der Name, Funken. Gleiche Zeiten wie das
+// Schild (Dauer aus props, 700 ms Abgang). Alles in --u der Bühne; das Panel
+// ist um 5u eingerückt, damit die HUD-Ecken in der Box bleiben.
+const IFX_STYLE_ID = 'bx-np-ifx';
+/** Der Piraten-Standardtitel — nur DER wird im Thema ersetzt, eigene Titel bleiben. */
+export const PIRATEN_TITEL = 'NEUER PIRAT AN BORD!';
+export const CREW_TITEL = 'NEU IN DER CREW!';
+const CSS_IFX = `
+.ifx-np-karte { position: absolute; inset: 0; opacity: 0; --ifx-aus: calc(var(--u) * 4); --ifx-l: calc(var(--u) * 16); --ifx-s: max(2px, calc(var(--u) * 2)); }
+.ifx-np-karte.da { opacity: 1; animation: ifx-np-rein 900ms cubic-bezier(.2,.8,.2,1) backwards; }
+.ifx-np-karte.weg { opacity: 0; animation: ifx-np-raus 650ms cubic-bezier(.6,0,.8,.4) backwards; }
+.ifx-np-pn { inset: calc(var(--u) * 5); --ifx-r: calc(var(--u) * 5); }
+.ifx-np-portal { position: absolute; z-index: 3; left: calc(var(--u) * 13); top: 50%; width: calc(var(--u) * 72); aspect-ratio: 1; translate: 0 -50%; }
+.ifx-np-ring { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, #4fe6ff, #8b5cff, #ff4fd8, #4fe6ff);
+  -webkit-mask: radial-gradient(circle, transparent 0 58%, #000 60% 70%, transparent 72%); mask: radial-gradient(circle, transparent 0 58%, #000 60% 70%, transparent 72%);
+  filter: drop-shadow(0 0 calc(var(--u) * 4) #4fe6ff); animation: ifx-np-dreh 3s linear infinite; }
+.ifx-np-kern { position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle, #fff, #4fe6ff 30%, #8b5cff 60%, transparent 72%); opacity: .45; }
+.ifx-np-bild { position: absolute; inset: 21%; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: linear-gradient(160deg, #2a1f6e, #0a0826); box-shadow: 0 0 0 max(1.5px, calc(var(--u) * 1.4)) rgba(242,240,255,.85); }
+.ifx-np-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ifx-np-bild b { font-family: var(--bx-font-display); font-weight: 400; font-size: calc(var(--u) * 24); color: #f2f0ff; text-shadow: 0 0 .3em #4fe6ff; }
+.ifx-np-welle { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 max(1.5px, calc(var(--u) * 1.6)) #4fe6ff; opacity: 0; }
+.ifx-np-karte.da .ifx-np-welle { animation: ifx-np-welle 1300ms ease-out 250ms; }
+.ifx-np-tag { left: calc(var(--u) * 96); top: calc(var(--u) * 16); max-width: calc(var(--u) * 290); font-size: calc(var(--u) * 10.5 * var(--bx-fs, 1)); }
+.ifx-np-titel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ifx-np-name { position: absolute; z-index: 3; left: calc(var(--u) * 98); right: calc(var(--u) * 16); top: calc(var(--u) * 40); bottom: calc(var(--u) * 14);
+  display: flex; align-items: center; min-width: 0; }
+.ifx-np-name span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.12;
+  font-family: var(--bx-font-display); font-size: calc(var(--u) * 33 * var(--bx-fs, 1)); color: var(--bx-text, #f2f0ff);
+  text-shadow: 0 0 .45em #8b5cff, 0 .06em 0 #2a1870; }
+.ifx-np-karte.da .ifx-np-name span { animation: ifx-np-name 700ms cubic-bezier(.2,.8,.2,1) 250ms backwards; }
+.ifx-np-funke { position: absolute; z-index: 4; left: calc(var(--u) * 49); top: 50%; width: calc(var(--u) * 3.6); aspect-ratio: 1; border-radius: 50%; background: #fff; opacity: 0;
+  box-shadow: 0 0 calc(var(--u) * 3) #4fe6ff, 0 0 calc(var(--u) * 6) #4fe6ff; }
+.ifx-np-karte.da .ifx-np-funke { animation: ifx-np-funke 1200ms cubic-bezier(.1,.7,.3,1) backwards; animation-delay: var(--d, 300ms); }
+@keyframes ifx-np-rein { 0% { opacity: 0; transform: translateY(-18%) scale(.4); filter: blur(8px) brightness(1.8); } 55% { opacity: 1; transform: translateY(2%) scale(1.03); filter: none; } 100% { opacity: 1; transform: none; } }
+@keyframes ifx-np-raus { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-14%) scale(.9); filter: blur(4px); } }
+@keyframes ifx-np-dreh { to { transform: rotate(360deg); } }
+@keyframes ifx-np-welle { from { transform: scale(1); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes ifx-np-name { from { opacity: 0; transform: translateX(.6em); } }
+@keyframes ifx-np-funke { 0% { opacity: 1; transform: translate(0, -50%) scale(1.4); } 100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(0); } }
+`;
+
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style');
@@ -239,13 +286,20 @@ export default class NeuerPirat {
     const d = Number(p.dauerMs);
     this.dauer = Number.isFinite(d) && d >= 1500 ? Math.min(d, 30000) : STANDARD_DAUER;
     this.titel = typeof p.titel === 'string' && p.titel.trim() ? p.titel.trim() : 'NEUER PIRAT AN BORD!';
+    // Thema „Infinite": Glas-Karte mit Portal-Ring; nur der Piraten-Standardtitel wird ersetzt.
+    this.ifx = istInfinite();
+    if (this.ifx && this.titel.toUpperCase() === PIRATEN_TITEL) this.titel = CREW_TITEL;
     this.schlange = [];
     this.aktuell = null;
     this.timers = new Set();
     this.zerstoert = false;
     this.el = document.createElement('div');
     this.el.className = `bx-np${p.textColor ? ' bx-np-eigenfarbe' : ''}`;
-    if (!p.fontFamily) {
+    if (this.ifx) {
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      this.el.classList.add('ifx', 'ifx-np');
+      setzeInfiniteSchriften(this.el, p);
+    } else if (!p.fontFamily) {
       this.el.style.setProperty('--bx-font-display', "'Lilita One', 'Arial Black'");
       this.el.style.setProperty('--bx-font-body', "'Saira Semi Condensed', 'Arial Narrow'");
     }
@@ -281,6 +335,7 @@ export default class NeuerPirat {
 
   /** Ein Schild bauen und hereinschwingen lassen; nach `dauer` wieder hoch. */
   baueSchild(pirat) {
+    if (this.ifx) { this.baueKarte(pirat); return; }
     this.aktuell = pirat;
     for (const alt of [...this.buehne.children]) alt.remove();
     const schild = document.createElement('div');
@@ -320,6 +375,46 @@ export default class NeuerPirat {
       this.spaeter(700, () => {
         schild.remove();
         moewe.remove();
+        this.aktuell = null;
+        this.weiter();
+      });
+    });
+  }
+
+  /** Thema „Infinite": Glas-Karte aus dem Portal — gleicher Ablauf, gleiche Zeiten wie baueSchild. */
+  baueKarte(pirat) {
+    this.aktuell = pirat;
+    for (const alt of [...this.buehne.children]) alt.remove();
+    const karte = document.createElement('div');
+    karte.className = 'ifx-np-karte';
+    karte.innerHTML = '<div class="ifx-pn ifx-np-pn"><div class="ifx-glanz"></div></div>'
+      + '<div class="ifx-np-portal"><i class="ifx-np-kern"></i><i class="ifx-np-ring"></i><i class="ifx-np-welle"></i><div class="ifx-np-bild"></div></div>'
+      + '<div class="ifx-tag ifx-np-tag"><i></i><span class="ifx-np-titel"></span></div>'
+      + '<div class="ifx-np-name"></div>';
+    karte.querySelector('.ifx-np-pn').style.setProperty('--ifx-k', kantenVersatz());
+    karte.querySelector('.ifx-np-titel').textContent = this.titel;
+    const nameEl = document.createElement('span');
+    setzeTextMitEmojis(nameEl, pirat.name);
+    karte.querySelector('.ifx-np-name').appendChild(nameEl);
+    this.setzeBild(karte.querySelector('.ifx-np-bild'), pirat);
+    for (let k = 0; k < 10; k++) {
+      const f = document.createElement('i');
+      f.className = 'ifx-np-funke';
+      const w = (k / 10) * Math.PI * 2 + Math.random() * 0.4;
+      const r = 40 + Math.random() * 34;
+      f.style.setProperty('--dx', `calc(var(--u) * ${Math.round(Math.cos(w) * r)})`);
+      f.style.setProperty('--dy', `calc(var(--u) * ${Math.round(Math.sin(w) * r * 0.55)})`);
+      f.style.setProperty('--d', `${250 + k * 35}ms`);
+      karte.appendChild(f);
+    }
+    this.buehne.appendChild(karte);
+    void karte.offsetWidth;
+    karte.classList.add('da');
+    this.spaeter(this.dauer, () => {
+      karte.classList.remove('da');
+      karte.classList.add('weg');
+      this.spaeter(700, () => {
+        karte.remove();
         this.aktuell = null;
         this.weiter();
       });

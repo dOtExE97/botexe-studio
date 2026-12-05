@@ -17,6 +17,7 @@
 // props: { slots?: string[], plattform?: 'alle'|'twitch'|'tiktok',
 //          anordnung?: 'reihe'|'stapel', einblenden?: boolean, fontFamily?, textColor? }
 import { setzeTextMitEmojis } from './emoji-bild.js';
+import { istInfinite, ensureInfiniteStil, setzeInfiniteSchriften, kantenVersatz, IFX_SYMBOL, KRISTALL_URL } from './thema-infinite.js';
 
 const STYLE_ID = 'bx-pi-style';
 
@@ -318,6 +319,63 @@ const DEMO_FOLGE = [
 ];
 const DEMO_TAKT_MS = 9000;
 
+// ── Thema „Infinite" (nur mit ?thema=infinite an der Overlay-URL) ──────────
+// Tech-Tafeln wie im Entwurf: Glas-Panel, links ein leuchtendes Symbol (Herz,
+// Stern, Blitz …), daneben die kleine cyane Überschrift und der Name. Neues
+// Ereignis: Panel blitzt auf, Splitter springen, „NEU" leuchtet 4 s.
+// Panel je Tafel um --ifx-aus eingerückt — die HUD-Ecken bleiben in der Box.
+const IFX_STYLE_ID = 'bx-pi-ifx';
+const IFX_SYMBOLE = {
+  follow: ['herz', '#ff4fd8'],
+  sub: ['stern', '#b79cff'],
+  cheer: ['blitz', '#4fe6ff'],
+  raid: ['portal', '#8b5cff'],
+  gift: ['geschenk', '#ff4fd8'],
+};
+/** Kein Piraten-Vokabular im Thema („42 Piraten" beim Raid → „42 Leute"). */
+export function ohnePiraten(text) {
+  return String(text || '').replace(/\bPiraten\b/g, 'Leute').replace(/\bPirat\b/g, 'Person');
+}
+const CSS_IFX = `
+.ifx-pi .bx-pi-tafel { --ifx-aus: clamp(3px, 5cqh, 7px); --ifx-l: clamp(8px, 20cqh, 22px); --ifx-s: clamp(2px, 2.6cqh, 3px); }
+.ifx-pi-pn { inset: var(--ifx-aus); }
+.ifx-pi-inhalt { position: absolute; z-index: 3; inset: var(--ifx-aus); display: flex; align-items: center; gap: clamp(6px, 16cqh, 14px);
+  padding: 0 clamp(8px, 22cqh, 18px); min-width: 0; }
+.ifx-pi-sym { flex: none; height: 42cqh; max-height: 30px; aspect-ratio: 1; color: var(--c, #4fe6ff); filter: drop-shadow(0 0 .35em currentColor); }
+.ifx-pi-sym svg { display: block; width: 100%; height: 100%; }
+.ifx-pi-text { flex: 1 1 auto; min-width: 0; display: grid; gap: .25em; }
+.ifx-pi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; line-height: 1.1;
+  font-size: calc(clamp(7px, 17cqh, 12px) * var(--bx-fs, 1)); color: #4fe6ff; text-shadow: 0 0 .6em rgba(79,230,255,.6); }
+.ifx-pi-zeile { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; line-height: 1.15;
+  font-family: var(--bx-font-body); font-weight: 600; font-size: calc(clamp(9px, 28cqh, 20px) * var(--bx-fs, 1)); }
+.ifx-pi-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bx-text, #f2f0ff); }
+.ifx-pi-wert { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #aaa4dc; }
+.ifx-pi-wert:not(:empty)::before { content: ' \\00B7 '; white-space: pre; }
+.ifx-pi .bx-pi-leer .ifx-pi-name { color: rgba(170,164,220,.6); flex: none; }
+.ifx-pi .bx-pi-leer .ifx-pi-wert { font-style: italic; font-size: .78em; }
+.ifx-pi .bx-pi-leer .ifx-pi-sym { filter: saturate(.4) brightness(.75); }
+.ifx-pi-neu { position: absolute; z-index: 4; right: calc(var(--ifx-aus) + 2px); top: calc(var(--ifx-aus) + 2px); opacity: 0; scale: .5;
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .12em; line-height: 1; font-size: calc(clamp(6px, 13cqh, 10px) * var(--bx-fs, 1));
+  padding: .35em .6em; color: #05041a; background: #ff4fd8; box-shadow: 0 0 .8em #ff4fd8; border-radius: 2px; transition: opacity 300ms ease, scale 300ms ease; }
+.ifx-pi .bx-pi-frisch .ifx-pi-neu { opacity: 1; scale: 1; }
+.ifx-pi-blitz { position: absolute; z-index: 2; inset: var(--ifx-aus); border-radius: 6px; pointer-events: none; opacity: 0;
+  background: radial-gradient(80% 140% at 15% 50%, rgba(79,230,255,.55), rgba(139,92,255,0) 70%); }
+.ifx-pi .bx-pi-schwung .ifx-pi-blitz { animation: ifx-pi-blitz 1000ms ease-out; }
+.ifx-pi .bx-pi-schwung .ifx-pi-sym { animation: ifx-pi-sym 700ms cubic-bezier(.2,1.5,.4,1); }
+.ifx-pi .bx-pi-schwung .ifx-pi-name { animation: ifx-pi-name 600ms cubic-bezier(.2,.8,.2,1); }
+.ifx-pi-splitter { position: absolute; z-index: 6; left: 24cqh; top: 40cqh; width: 14cqh; height: 18cqh; opacity: 0; pointer-events: none;
+  background: ${KRISTALL_URL} center / contain no-repeat; filter: drop-shadow(0 0 1.5cqh #4fe6ff);
+  animation: ifx-pi-splitter 1100ms cubic-bezier(.2,.7,.35,1) forwards; animation-delay: var(--d, 0ms); }
+@keyframes ifx-pi-blitz { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ifx-pi-sym { 0% { transform: none; } 30% { transform: scale(1.35) rotate(-8deg); } 100% { transform: none; } }
+@keyframes ifx-pi-name { from { opacity: 0; transform: translateX(1.2em); } }
+@keyframes ifx-pi-splitter { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--dx, 0cqh) * .6), calc(var(--dy, -40cqh) * .35)) scale(1) rotate(220deg); } }
+html.bx-perf .ifx-pi-splitter { display: none; }
+@media (prefers-reduced-motion: reduce) { .ifx-pi-splitter { display: none; } }
+`;
+
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style');
@@ -338,8 +396,14 @@ export default class PiratenInfoleiste {
     this.el = document.createElement('div');
     this.el.className = `bx-pi bx-pi-${this.anordnung}${p.einblenden !== false ? ' bx-pi-einblenden' : ''}${p.textColor ? ' bx-pi-eigenfarbe' : ''}`;
     this.el.style.setProperty('--n', String(this.slots.length));
-    // Eigene Schriften wie Schatzkiste/Schatz — nur ohne eigene Wahl des Nutzers.
-    if (!p.fontFamily) {
+    // Thema „Infinite": Tech-Tafeln statt Holzschilder, Logik unverändert.
+    this.ifx = istInfinite();
+    if (this.ifx) {
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      this.el.classList.add('ifx', 'ifx-pi');
+      setzeInfiniteSchriften(this.el, p);
+    } else if (!p.fontFamily) {
+      // Eigene Schriften wie Schatzkiste/Schatz — nur ohne eigene Wahl des Nutzers.
       this.el.style.setProperty('--bx-font-display', "'Lilita One', 'Arial Black'");
       this.el.style.setProperty('--bx-font-body', "'Saira Semi Condensed', 'Arial Narrow'");
     }
@@ -363,6 +427,7 @@ export default class PiratenInfoleiste {
     el.className = 'bx-pi-tafel bx-pi-leer';
     el.dataset.slot = slot;
     el.style.setProperty('--i', String(i));
+    if (this.ifx) return this.baueTechTafel(el, slot);
     el.innerHTML = '<i class="bx-pi-seil bx-pi-seil-l"></i><i class="bx-pi-seil bx-pi-seil-r"></i>'
       + '<div class="bx-pi-schild"><div class="bx-pi-brett"><i class="bx-pi-nieten"></i>'
       + '<div class="bx-pi-text"><div class="bx-pi-label"></div><div class="bx-pi-zeile"><span class="bx-pi-name"></span><span class="bx-pi-wert"></span></div></div>'
@@ -376,13 +441,29 @@ export default class PiratenInfoleiste {
     return t;
   }
 
+  /** Thema „Infinite": Tech-Tafel mit Symbol, Überschrift, Name (gleiche Rückgabe wie baueTafel). */
+  baueTechTafel(el, slot) {
+    const [sym, farbe] = IFX_SYMBOLE[slot] || IFX_SYMBOLE.follow;
+    el.style.setProperty('--c', farbe);
+    el.innerHTML = '<div class="ifx-pn ifx-pi-pn"><div class="ifx-glanz"></div></div>'
+      + `<div class="ifx-pi-inhalt"><div class="ifx-pi-sym">${IFX_SYMBOL[sym]}</div>`
+      + '<div class="ifx-pi-text"><div class="ifx-pi-label"></div><div class="ifx-pi-zeile"><span class="ifx-pi-name"></span><span class="ifx-pi-wert"></span></div></div></div>'
+      + '<div class="ifx-pi-blitz"></div><div class="ifx-pi-neu">NEU</div>';
+    el.querySelector('.ifx-pi-pn').style.setProperty('--ifx-k', kantenVersatz());
+    el.querySelector('.ifx-pi-label').textContent = SLOTS[slot].label;
+    const t = { el, name: el.querySelector('.ifx-pi-name'), wert: el.querySelector('.ifx-pi-wert'), ts: 0, tSchwung: null, tFrisch: null };
+    t.name.textContent = '—';
+    t.wert.textContent = LEER_TEXT;
+    return t;
+  }
+
   /** Schild beschriften; mit `feiern` schwingt es, blitzt und bekommt das NEU-Band. */
   zeige(t, eintrag, ts, feiern) {
     if (!t) return;
     t.ts = ts;
     t.el.classList.remove('bx-pi-leer');
     setzeTextMitEmojis(t.name, eintrag.name);
-    t.wert.textContent = eintrag.wert || '';
+    t.wert.textContent = (this.ifx ? ohnePiraten(eintrag.wert) : eintrag.wert) || '';
     if (feiern) this.feiere(t);
   }
 
@@ -396,11 +477,12 @@ export default class PiratenInfoleiste {
     t.tSchwung = this.spaeter(1300, () => { el.classList.remove('bx-pi-schwung'); t.tSchwung = null; });
     t.tFrisch = this.spaeter(4000, () => { el.classList.remove('bx-pi-frisch'); t.tFrisch = null; });
     // Münzen springen aus dem Medaillon (höchstens 7 je Schild gleichzeitig).
-    for (const alt of el.querySelectorAll('.bx-pi-muenze')) alt.remove();
+    const teilKlasse = this.ifx ? 'ifx-pi-splitter' : 'bx-pi-muenze';
+    for (const alt of el.querySelectorAll(`.${teilKlasse}`)) alt.remove();
     const muenzen = [];
     for (let k = 0; k < 7; k++) {
       const m = document.createElement('i');
-      m.className = 'bx-pi-muenze';
+      m.className = teilKlasse;
       m.style.setProperty('--dx', `${Math.round(-40 + k * 32 + Math.random() * 18)}cqh`);
       m.style.setProperty('--dy', `${Math.round(-55 - Math.random() * 45)}cqh`);
       m.style.setProperty('--d', `${k * 45}ms`);
