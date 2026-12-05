@@ -261,7 +261,7 @@ const CSS_IFX = `
   font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .14em; color: #aaa4dc; text-shadow: none;
   font-size: calc(clamp(7px, 11.5cqh, 14px) * var(--bx-fs, 1)); }
 .ifx-pz-reihe { position: absolute; z-index: 3; left: 8%; right: 8%; top: 38cqh; bottom: 14cqh; display: flex; align-items: center; justify-content: center; gap: 9cqh; }
-.ifx-pz-sym { flex: none; height: 34cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
+.ifx-pz-sym { flex: none; height: 42cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
 .ifx-pz-sym svg { display: block; width: 100%; height: 100%; }
 .ifx-pz [data-zaehler="siege"] .ifx-pz-sym { color: #4fe6ff; }
 .ifx-pz [data-zaehler="kills"] .ifx-pz-sym { color: #ff4fd8; }

@@ -118,7 +118,12 @@ export const IFX_SYMBOL = {
   herz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z" fill="currentColor"/></svg>',
   stern: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7 7 .6-5.3 4.6L18.3 22 12 18l-6.3 4 1.6-7.8L2 9.6 9 9z" fill="currentColor"/></svg>',
   blitz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>',
-  krone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4z" fill="currentColor"/><rect x="3" y="19.5" width="18" height="2.5" rx="1" fill="currentColor"/></svg>',
+  // Krone (Victory Royale): drei Zacken mit Kugeln, Stirnband mit Steinen — auch klein gut erkennbar
+  krone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.2 17.2 2 7.6l5.4 4.3L12 4.2l4.6 7.7L22 7.6l-1.2 9.6z" fill="currentColor"/>'
+    + '<path d="M12 6.6 8.3 12.8 4 9.4l.8 6.1h14.4l.8-6.1-4.3 3.4z" fill="#fff" opacity=".28"/>'
+    + '<circle cx="2" cy="7.2" r="1.7" fill="currentColor"/><circle cx="12" cy="3.4" r="1.9" fill="currentColor"/><circle cx="22" cy="7.2" r="1.7" fill="currentColor"/>'
+    + '<rect x="3" y="17.8" width="18" height="3.6" rx="1.2" fill="currentColor"/>'
+    + '<circle cx="7.5" cy="19.6" r="1" fill="#05041a"/><circle cx="12" cy="19.6" r="1.2" fill="#05041a"/><circle cx="16.5" cy="19.6" r="1" fill="#05041a"/></svg>',
   fadenkreuz: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></g><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
   portal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c2-3.2 7-3.2 7 0s-5 3.2-7 0-7-3.2-7 0 5 3.2 7 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   geschenk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v4H3zM5 13h14v8H5z" fill="currentColor"/><path d="M12 9v12M12 9c-2-4-6-4-6-1.5S10 9 12 9c2 0 6 0 6-1.5S14 5 12 9" stroke="#05041a" stroke-width="1.4" fill="none"/></svg>',
