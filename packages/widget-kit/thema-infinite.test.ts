@@ -93,17 +93,14 @@ test('Neu in der Crew: nur der Piraten-Standardtitel wird ersetzt', () => {
   eigen.wOhne.destroy(); eigen.wMit.destroy();
 });
 
-test('Follow-Banner: Kapseln/Splitter statt Kisten/Token, nie eine Quote im Thema', () => {
+test('Follow-Banner: im Thema leer (kein Kapsel/Splitter-Spiel mehr), sonst Piraten-Banner', () => {
   const props = { titel: PIRATEN_BANNER_TITEL, unterzeile: PIRATEN_BANNER_UNTER, zeigeChance: true, tokenId: 'piraten-token.png', kisteId: 'piraten-kiste.png' };
   const { ohne, mit, wOhne, wMit } = beide((r) => new PiratenBanner(r, props, { baseUrl: 'http://x', token: 't' }) as any);
   assert.ok(hat(ohne, 'bx-pb') && !hat(ohne, 'ifx-pb'));
   assert.match(texte(ohne), /KISTEN BIS ZUM TOKEN/);
-  assert.ok(hat(mit, 'ifx-pb') && !hat(mit, 'bx-pb'));
-  const t = texte(mit);
-  assert.match(t, /KAPSELN BIS ZUM SPLITTER/);
-  assert.ok(t.includes(CREW_BANNER_UNTER));
-  assert.ok(CREW_BANNER_TITEL.startsWith('FOLLOW'));
-  assert.doesNotMatch(t, /Kiste|Token|Pirat|Chance/i);
+  assert.ok(!hat(mit, 'ifx-pb') && !hat(mit, 'bx-pb'));
+  assert.equal(texte(mit).trim(), '');
+  assert.ok(CREW_BANNER_TITEL.startsWith('FOLLOW') && CREW_BANNER_UNTER.length > 0);
   wOhne.destroy(); wMit.destroy();
 });
 
@@ -155,8 +152,9 @@ test('Infinite-Alarm: gleiche Dauer wie die Piraten-Animation, keine Glücksspie
     assert.equal(I.dauer, (ANIMATIONEN as any)[id].dauer, `${id}: Dauer wie vorher (Sound-Takt)`);
     for (const t of [I.kopf, I.zeile, I.schluss ?? '']) assert.doesNotMatch(t, VERBOTEN, `${id}: „${t}"`);
   }
-  assert.equal(infiniteInhalt('piraten-orakel', { kiste: 7, glueckBis: 1000 }).treffer, true);
-  assert.equal(infiniteInhalt('piraten-orakel', { kiste: 1001, glueckBis: 1000 }).treffer, false);
+  const f = infiniteInhalt('piraten-orakel', { name: 'Mia', kiste: 7, glueckBis: 1000 });
+  assert.equal(f.art, 'follow', 'kein Orakel mehr im Thema');
+  assert.equal(f.kopf, 'NEUER FOLLOWER');
   assert.deepEqual([...INFINITE_ALARME].filter((id) => !(id in ANIMATIONEN)), [], 'nur echte Animationen');
 });
 

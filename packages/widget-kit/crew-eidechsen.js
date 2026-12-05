@@ -570,7 +570,7 @@ class Figur {
         const img = document.createElement('img');
         img.className = 'crew-sprite'; img.alt = ''; img.src = spriteFuer(this.id);
         img.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 0 10px rgba(139,92,255,.6))';
-        this.huelle.replaceChildren(img); this.spriteGesetzt = true;
+        this.huelle.innerHTML = ''; this.huelle.appendChild(img); this.spriteGesetzt = true;
       }
     } else if (info.farbe !== this.info.farbe || info.hut !== this.info.hut) {
       this.huelle.innerHTML = eidechseSvg(info.farbe, info.hut, `${this.id}-${++svgZaehler}`);

@@ -159,7 +159,8 @@ export default class PiratenBanner {
   constructor(root, props, ctx) {
     ensureStyle();
     this.timers = new Set();
-    if (istInfinite()) { this.baueInfinite(root, props); return; }
+    // Im Infinite-Look gibt es kein Kapsel/Splitter-Spiel mehr (Alex, 05.12.): Banner bleibt leer
+    if (istInfinite()) { this.root = root; root.innerHTML = ''; return; }
     const titel = typeof props.titel === 'string' && props.titel.trim() ? props.titel.trim() : 'FOLLOW = KISTEN BIS ZUM TOKEN';
     const unter = typeof props.unterzeile === 'string' ? props.unterzeile.trim() : 'Folge und erfahre, in welcher Kiste dein Piraten-Token liegt';
     const chance = Math.max(2, Math.round(Number(props.chance)) || 137500);

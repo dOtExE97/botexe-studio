@@ -76,14 +76,8 @@ export function infiniteInhalt(id, daten) {
   const name = String(d.name ?? '').replace(/\s+/g, ' ').trim() || 'Jemand';
   const dauer = ANIMATIONEN[id] ? ANIMATIONEN[id].dauer : 6;
   if (id === 'piraten-orakel') {
-    const kiste = Math.max(1, ganz(d.kiste) || 1);
-    const glueckBis = d.glueckBis === undefined || d.glueckBis === null ? 1000 : ganz(d.glueckBis);
-    return {
-      art: 'orakel', farbe: '#4fe6ff', dauer, aus: 7.75, name,
-      kopf: 'NEUER FOLLOWER', zeile: 'DEIN SPLITTER STECKT IN KAPSEL NR.',
-      kiste, treffer: kiste <= glueckBis,
-      schluss: kiste <= glueckBis ? '∞-SPLITTER GEFUNDEN!' : 'DAS ORAKEL HAT GESPROCHEN',
-    };
+    // Kein Orakel mehr im Infinite-Look (Alex, 05.12.): Follow = schlichter Portal-Alert, gleiche Dauer/Sound
+    return { art: 'follow', farbe: '#4fe6ff', dauer, aus: 5.4, name, kopf: 'NEUER FOLLOWER', zeile: 'ist jetzt in der Crew!' };
   }
   if (id === 'piraten-sub') {
     const geschenk = ganz(d.geschenk, 9999), monate = ganz(d.monate, 9999);
