@@ -263,7 +263,7 @@ const CSS_IFX = `
 .ifx-pz-reihe { position: absolute; z-index: 3; left: 8%; right: 8%; top: 38cqh; bottom: 14cqh; display: flex; align-items: center; justify-content: center; gap: 9cqh; }
 .ifx-pz-sym { flex: none; height: 42cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
 .ifx-pz-sym svg { display: block; width: 100%; height: 100%; }
-.ifx-pz [data-zaehler="siege"] .ifx-pz-sym { color: #4fe6ff; }
+.ifx-pz [data-zaehler="siege"] .ifx-pz-sym { color: #ffc93c; }
 .ifx-pz [data-zaehler="kills"] .ifx-pz-sym { color: #ff4fd8; }
 .ifx-pz .bx-pz-tafel.bx-pz-tick .ifx-pz-sym { animation: ifx-pz-tick 520ms cubic-bezier(.2,1.5,.4,1); }
 .ifx-pz .bx-pz-tafel.bx-pz-sieg .ifx-pz-sym { animation: ifx-pz-sieg 1100ms cubic-bezier(.2,1.5,.4,1); }
