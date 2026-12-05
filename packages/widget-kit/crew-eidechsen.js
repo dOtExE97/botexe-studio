@@ -34,6 +34,9 @@ const STYLE_ID = 'bx-crew-style';
 // Kampf-Takt — spiegeln SCHRITT_MS / NACHLAUF_MS in crew-service.ts. Der Service
 // rechnet damit das Kampf-Ende aus; das Widget spielt im selben Takt ab
 // (kampfZeitplan). Ändert sich dort etwas, muss es hier mit.
+import { istInfinite } from './thema-infinite.js';
+import { spriteFuer } from './crew-sprites.js';
+
 export const SCHRITT_MS = 1100;
 export const NACHLAUF_MS = 3000;
 
@@ -561,7 +564,15 @@ class Figur {
     const level = Number.isFinite(Number(info.level)) ? Number(info.level) : 1;
     if (name !== this.info.name) { this.nameEl.textContent = name; this.schild.title = name; }
     if (level !== this.info.level) this.lvlEl.textContent = String(level);
-    if (info.farbe !== this.info.farbe || info.hut !== this.info.hut) {
+    if (istInfinite()) {
+      // Thema „Infinite“: fester Sprite je Zuschauer statt Eidechse (Farbe/Hut spielen keine Rolle)
+      if (!this.spriteGesetzt) {
+        const img = document.createElement('img');
+        img.className = 'crew-sprite'; img.alt = ''; img.src = spriteFuer(this.id);
+        img.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 0 10px rgba(139,92,255,.6))';
+        this.huelle.replaceChildren(img); this.spriteGesetzt = true;
+      }
+    } else if (info.farbe !== this.info.farbe || info.hut !== this.info.hut) {
       this.huelle.innerHTML = eidechseSvg(info.farbe, info.hut, `${this.id}-${++svgZaehler}`);
     }
     this.info = { ...info, name, level };
