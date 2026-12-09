@@ -265,7 +265,7 @@ const CSS_IFX = `
 .ifx-pz .bx-pz-titel { position: absolute; z-index: 3; left: 10%; right: 10%; top: 19cqh; display: block; text-align: center;
   font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .14em; color: #aaa4dc; text-shadow: none;
   font-size: calc(clamp(7px, 11.5cqh, 14px) * var(--bx-fs, 1)); }
-.ifx-rk .bx-pz-titel { left: 50%; right: 7%; top: 15cqh; } /* Rekord-Kasten (infinite-rekord.js) */
+.ifx-rk .bx-pz-titel { left: 46%; right: 4%; top: 15cqh; letter-spacing: .06em; text-overflow: clip; font-size: calc(clamp(6px, 9.5cqh, 13px) * var(--bx-fs, 1)); } /* Rekord-Kasten (infinite-rekord.js) */
 .ifx-pz-reihe { position: absolute; z-index: 3; left: 8%; right: 8%; top: 38cqh; bottom: 14cqh; display: flex; align-items: center; justify-content: center; gap: 9cqh; }
 .ifx-pz-sym { flex: none; height: 42cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
 .ifx-pz-sym svg { display: block; width: 100%; height: 100%; }
