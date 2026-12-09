@@ -49,19 +49,19 @@ export const CSS_REKORD = `
 .ifx-rk .ifx-rk-bild { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: 0; }
 .ifx-rk .ifx-rk-bild canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ifx-rk .ifx-pz-reihe { display: none; }
-.ifx-rk-zahlbox { position: absolute; z-index: 3; left: 50%; right: 7%; top: 24cqh; height: 40cqh; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.ifx-rk-zahl { font-family: var(--bx-font-display); font-size: calc(clamp(14px, 42cqh, 64px) * var(--bx-fs, 1)); line-height: 1;
+.ifx-rk-zahlbox { position: absolute; z-index: 3; left: 50%; right: 7%; top: 23cqh; height: 33cqh; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ifx-rk-zahl { font-family: var(--bx-font-display); font-size: calc(clamp(14px, 36cqh, 56px) * var(--bx-fs, 1)); line-height: 1;
   background: linear-gradient(180deg, #fff 0%, #eae2ff 50%, #a98bff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 .04em 0 #22095a) drop-shadow(0 0 .16em rgba(140,110,255,.85)); }
 .ifx-rk.gold .ifx-rk-zahl { background: linear-gradient(180deg, #fffbe6, #ffd75a 50%, #ff9d1c); -webkit-background-clip: text; background-clip: text;
   filter: drop-shadow(0 .04em 0 #5a3000) drop-shadow(0 0 .18em rgba(255,190,60,.9)); }
-.ifx-rk-geist { position: absolute; font-family: var(--bx-font-display); font-size: calc(clamp(14px, 42cqh, 64px) * var(--bx-fs, 1)); line-height: 1; mix-blend-mode: screen; opacity: 0; }
+.ifx-rk-geist { position: absolute; font-family: var(--bx-font-display); font-size: calc(clamp(14px, 36cqh, 56px) * var(--bx-fs, 1)); line-height: 1; mix-blend-mode: screen; opacity: 0; }
 .ifx-rk-geist.r { color: #ff3a8a; } .ifx-rk-geist.b { color: #3af0ff; }
-.ifx-rk-run { position: absolute; z-index: 3; left: 46%; right: 4%; top: 64cqh; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: .4em; white-space: nowrap; pointer-events: none;
-  padding: .12em .6em .1em; border-radius: 99px; background: rgba(8,4,30,.78); box-shadow: inset 0 0 0 1px rgba(79,230,255,.6), 0 0 .6em rgba(79,230,255,.35);
-  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .12em; color: #aef3ff; text-shadow: 0 1px 2px #000;
-  font-size: calc(clamp(9px, 12cqh, 19px) * var(--bx-fs, 1)); line-height: 1.15; }
-.ifx-rk-run b { font-family: var(--bx-font-display); font-weight: 400; letter-spacing: .02em; font-size: 1.5em; line-height: 1; color: #fff; text-shadow: 0 0 .35em #4fe6ff, 0 .06em 0 #2a1870; }
+.ifx-rk-run { position: absolute; z-index: 3; left: 44%; right: 2%; top: 57cqh; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: .4em; white-space: nowrap; pointer-events: none;
+  padding: .12em .6em .1em; border-radius: 99px; background: linear-gradient(180deg, rgba(20,12,60,.92), rgba(6,3,24,.92)); box-shadow: inset 0 0 0 1.5px rgba(79,230,255,.85), 0 0 .7em rgba(79,230,255,.5);
+  font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .12em; color: #e6fbff; text-shadow: 0 1px 2px #000;
+  font-size: calc(clamp(10px, 15cqh, 24px) * var(--bx-fs, 1)); line-height: 1.15; }
+.ifx-rk-run b { font-family: var(--bx-font-display); font-weight: 400; letter-spacing: .02em; font-size: 1.6em; line-height: 1; color: #fff; text-shadow: 0 0 .3em #4fe6ff, 0 0 .6em #4fe6ff, 0 .06em 0 #2a1870; }
 .ifx-rk-segs { position: absolute; z-index: 3; left: 8%; right: 8%; bottom: 10cqh; height: clamp(3px, 3.6cqh, 6px); display: flex; gap: 2.2%; pointer-events: none; }
 .ifx-rk-segs i { flex: 1; border-radius: 2px; background: rgba(10,4,30,.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transition: background .5s, box-shadow .5s; }
 .ifx-rk-segs i.an { background: linear-gradient(90deg, #ff4fd8, #a98bff 50%, #4fe6ff); box-shadow: 0 0 .5em rgba(79,230,255,.8); }
