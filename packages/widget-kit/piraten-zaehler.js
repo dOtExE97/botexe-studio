@@ -18,9 +18,14 @@
 // Medaillons wippen. Reduzierte Bewegung und Sparmodus: alles still.
 //
 // props: { labelSiege?, labelKills?, standardZaehler?: 'kills'|'siege',
-//          zuruecksetzen?: boolean, fontFamily?, textColor? }
+//          zuruecksetzen?: boolean, fontFamily?, textColor?,
+//          labelRekord?, rekordStart? (nur Thema „Infinite“: Mindest-Rekord) }
+//
+// Thema „Infinite“: die Victory-Royale-Tafel wird zum Rekord-Kasten
+// (infinite-rekord.js) — Sieg-Zähler = laufender Run, Sieg auf 0 = Run vorbei.
 
 import { istInfinite, ensureInfiniteStil, setzeInfiniteSchriften, kantenVersatz, IFX_SYMBOL, KRISTALL_URL } from './thema-infinite.js';
+import { RekordAnzeige, rekordNach, ladeRekord, speichereRekord, CSS_REKORD } from './infinite-rekord.js';
 
 const STYLE_ID = 'bx-pz-style';
 
@@ -260,6 +265,7 @@ const CSS_IFX = `
 .ifx-pz .bx-pz-titel { position: absolute; z-index: 3; left: 10%; right: 10%; top: 19cqh; display: block; text-align: center;
   font-family: var(--bx-font-body); font-weight: 700; letter-spacing: .14em; color: #aaa4dc; text-shadow: none;
   font-size: calc(clamp(7px, 11.5cqh, 14px) * var(--bx-fs, 1)); }
+.ifx-rk .bx-pz-titel { left: 50%; right: 7%; top: 15cqh; } /* Rekord-Kasten (infinite-rekord.js) */
 .ifx-pz-reihe { position: absolute; z-index: 3; left: 8%; right: 8%; top: 38cqh; bottom: 14cqh; display: flex; align-items: center; justify-content: center; gap: 9cqh; }
 .ifx-pz-sym { flex: none; height: 42cqh; aspect-ratio: 1; filter: drop-shadow(0 0 .25em currentColor); }
 .ifx-pz-sym svg { display: block; width: 100%; height: 100%; }
@@ -314,7 +320,7 @@ export default class PiratenZaehler {
     // Thema „Infinite": Glas-Chips statt Holztafeln, Logik unverändert.
     this.ifx = istInfinite();
     if (this.ifx) {
-      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX);
+      ensureInfiniteStil(IFX_STYLE_ID, CSS_IFX + CSS_REKORD);
       this.el.className = 'bx-pz ifx ifx-pz';
       setzeInfiniteSchriften(this.el, p);
     } else if (!p.fontFamily) {
@@ -325,6 +331,14 @@ export default class PiratenZaehler {
       siege: typeof p.labelSiege === 'string' && p.labelSiege.trim() ? p.labelSiege.trim() : 'Victory Royales',
       kills: typeof p.labelKills === 'string' && p.labelKills.trim() ? p.labelKills.trim() : 'Kills',
     };
+    if (this.ifx) titel.siege = typeof p.labelRekord === 'string' && p.labelRekord.trim() ? p.labelRekord.trim() : 'Rekord-Level';
+    // Rekord (nur Thema): eigener Speicherplatz, den ein neuer Stream nicht löscht
+    this.rkKey = `bx-pz-rk-${(ctx && ctx.layerId) || 'default'}`;
+    if (this.ifx) {
+      this.rk = this.preview ? { rekord: 7, vorRun: 7 } : ladeRekord(this.rkKey, p.rekordStart);
+      const r = rekordNach(this.rk, 0, this.stand.siege);
+      if (this.stand.siege > 0) this.rk = { rekord: r.rekord, vorRun: Math.min(this.rk.vorRun, r.rekord) };
+    }
     /** @type {Record<string, {el: any, flip: any, mass: any, ober: any, unter: any, tKlappe: any, tTick: any}>} */
     this.tafeln = {};
     ZAEHLER.forEach((z, i) => {
@@ -358,6 +372,11 @@ export default class PiratenZaehler {
       this.tafeln[z] = eintrag;
       this.schreibe(eintrag, String(this.stand[z]));
       this.el.appendChild(t);
+      if (this.ifx && z === 'siege') {
+        let still = false;
+        try { still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.classList.contains('bx-perf'); } catch { /* egal */ }
+        this.rekordAnz = new RekordAnzeige(t, t.querySelector('.ifx-pz-pn'), { rekord: this.rk.rekord, run: this.stand.siege, still, spaeter: (ms, f) => this.spaeter(ms, f) });
+      }
     });
     this.fx = document.createElement('div');
     this.fx.className = 'bx-pz-fx';
@@ -479,6 +498,14 @@ export default class PiratenZaehler {
     const alt = String(this.stand[z]);
     this.stand = { siege: neuStand.siege, kills: neuStand.kills };
     this.speichere();
+    if (z === 'siege' && this.rekordAnz) { // Thema: Rekord-Kasten statt Klappziffer + Victory-Band
+      const r = rekordNach(this.rk, Number(alt), this.stand.siege);
+      this.rk = { rekord: r.rekord, vorRun: r.vorRun };
+      if (!this.preview) speichereRekord(this.rkKey, this.rk);
+      this.schreibe(t, String(this.stand.siege));
+      this.rekordAnz.aendern(r.rekord, this.stand.siege, r);
+      return;
+    }
     this.klappe(t, alt, String(this.stand[z]));
     this.feiere(z, sieg);
   }
@@ -497,6 +524,11 @@ export default class PiratenZaehler {
     this.stand = { siege: 0, kills: 0 };
     this.speichere();
     for (const z of ZAEHLER) this.schreibe(this.tafeln[z], '0');
+    if (this.rekordAnz) { // neuer Stream = Run vorbei, Rekord bleibt
+      this.rk = { rekord: this.rk.rekord, vorRun: this.rk.rekord };
+      speichereRekord(this.rkKey, this.rk);
+      this.rekordAnz.aendern(this.rk.rekord, 0);
+    }
   }
 
   demoWeiter() {
@@ -525,6 +557,7 @@ export default class PiratenZaehler {
   destroy() {
     this.zerstoert = true;
     this.stopDemo();
+    if (this.rekordAnz) this.rekordAnz.destroy();
     for (const id of this.timers) clearTimeout(id);
     this.timers.clear();
     this.el.remove();
