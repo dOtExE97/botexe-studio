@@ -31,10 +31,26 @@ export interface MixerChannel {
   sinkLabel: string;
 }
 
+/** Ein Gerät (deviceId + Label als Fallback nach Umstecken/Neustart). */
+export interface TonGeraet { sinkId: string; sinkLabel: string }
+
+/** Ton nach Plattform trennen: Wer zwei Streams gleichzeitig fährt (OBS → Twitch,
+ *  TikTok LIVE Studio → TikTok), legt Twitch-Sounds auf ein Gerät, das nur OBS
+ *  hört, und TikTok-Sounds auf eins, das nur TTLS hört. Sonst landet jeder
+ *  Follow-/Geschenk-Ton und jede Ansage auf BEIDEN Streams. Aus = wie bisher. */
+export interface PlattformTon {
+  an: boolean;
+  twitch: TonGeraet;
+  tiktok: TonGeraet;
+}
+export type TonPlattform = 'twitch' | 'tiktok';
+export const TON_PLATTFORMEN: TonPlattform[] = ['twitch', 'tiktok'];
+
 export interface MixerSettings {
   /** Master-Regler über ALLE Kanäle, 0..1. */
   master: number;
   channels: Record<SoundCategory, MixerChannel>;
+  plattformTon: PlattformTon;
 }
 
 const clamp01 = (n: unknown): number => {
@@ -47,6 +63,7 @@ function defaultChannel(): MixerChannel {
 }
 
 export const DEFAULT_MIXER: MixerSettings = {
+  plattformTon: { an: false, twitch: { sinkId: '', sinkLabel: '' }, tiktok: { sinkId: '', sinkLabel: '' } },
   master: 1,
   channels: {
     tts: defaultChannel(),
@@ -101,5 +118,24 @@ export function normalizeMixer(raw: unknown): MixerSettings {
       sinkLabel: typeof rc.sinkLabel === 'string' ? rc.sinkLabel : '',
     };
   }
-  return { master: clamp01(r.master ?? 1), channels };
+  const pt = (r.plattformTon && typeof r.plattformTon === 'object' ? r.plattformTon : {}) as Partial<PlattformTon>;
+  const geraet = (g: unknown): TonGeraet => {
+    const o = (g && typeof g === 'object' ? g : {}) as Partial<TonGeraet>;
+    return { sinkId: typeof o.sinkId === 'string' ? o.sinkId : '', sinkLabel: typeof o.sinkLabel === 'string' ? o.sinkLabel : '' };
+  };
+  return {
+    master: clamp01(r.master ?? 1),
+    channels,
+    plattformTon: { an: pt.an === true, twitch: geraet(pt.twitch), tiktok: geraet(pt.tiktok) },
+  };
+}
+
+/** Auf welche Plattform-Geräte ein Sound geht. `null` = Trennung aus (normaler
+ *  Kanal-Weg, wie bisher). Sound MIT Plattform → nur deren Gerät. Sound OHNE
+ *  Plattform (Deck, Soundboard, Test) → auf BEIDE, damit kein Stream etwas
+ *  verpasst. Ein Gerät ohne Auswahl fällt im Player auf das Kanal-Gerät zurück. */
+export function tonZiele(mixer: MixerSettings, plattform?: string): TonPlattform[] | null {
+  if (!mixer.plattformTon?.an) return null;
+  if (plattform === 'twitch' || plattform === 'tiktok') return [plattform];
+  return [...TON_PLATTFORMEN];
 }

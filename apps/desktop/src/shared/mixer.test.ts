@@ -58,3 +58,30 @@ test('normalizeMixer: Müll/undefined → sauberer Default', () => {
   const m2 = normalizeMixer('kaputt');
   assert.equal(m2.master, 1);
 });
+
+// ── Ton nach Plattform trennen (13.12.2026) ────────────────────────────────
+import { tonZiele } from './mixer';
+
+test('Plattform-Ton: Standard AUS → alte Einstellungen bleiben beim alten Kanal-Weg', () => {
+  const alt = normalizeMixer({ master: 0.7, channels: {} }); // gespeicherter Stand ohne das neue Feld
+  assert.equal(alt.plattformTon.an, false);
+  assert.equal(tonZiele(alt, 'twitch'), null);
+  assert.equal(tonZiele(alt, 'tiktok'), null);
+  assert.equal(tonZiele(alt), null);
+});
+
+test('Plattform-Ton an: Twitch-Sound nur Twitch, TikTok-Sound nur TikTok, ohne Plattform auf beide', () => {
+  const m = normalizeMixer({ plattformTon: { an: true, twitch: { sinkId: 'a', sinkLabel: 'Virtual A' }, tiktok: { sinkId: 'b', sinkLabel: 'Virtual B' } } });
+  assert.deepEqual(tonZiele(m, 'twitch'), ['twitch']);
+  assert.deepEqual(tonZiele(m, 'tiktok'), ['tiktok']);
+  assert.deepEqual(tonZiele(m), ['twitch', 'tiktok']);
+  assert.deepEqual(tonZiele(m, 'youtube'), ['twitch', 'tiktok'], 'unbekannt = neutral = beide');
+  assert.equal(m.plattformTon.tiktok.sinkLabel, 'Virtual B');
+});
+
+test('Plattform-Ton: kaputte Werte werden heil', () => {
+  const m = normalizeMixer({ plattformTon: { an: 'ja', twitch: 5, tiktok: { sinkId: 7 } } });
+  assert.equal(m.plattformTon.an, false);
+  assert.deepEqual(m.plattformTon.twitch, { sinkId: '', sinkLabel: '' });
+  assert.deepEqual(m.plattformTon.tiktok, { sinkId: '', sinkLabel: '' });
+});

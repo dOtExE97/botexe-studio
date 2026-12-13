@@ -184,7 +184,7 @@ test('Neues readGroups wird unverändert übernommen (nicht überschrieben)', ()
 test('sanitizeSettingsPatch: kaputter mixer (String statt Objekt) wird verworfen — aktueller Mixer bleibt', () => {
   const dir = tmpDir();
   const store = new SettingsStore(dir);
-  store.update({ mixer: { master: 0.5, channels: store.get().mixer.channels } });
+  store.update({ mixer: { ...store.get().mixer, master: 0.5 } });
   const current = store.get();
 
   const patch = sanitizeSettingsPatch({ mixer: 'laut' }, current);

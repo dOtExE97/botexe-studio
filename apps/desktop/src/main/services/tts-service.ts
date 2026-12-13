@@ -88,12 +88,16 @@ interface QueueItem {
   at?: number;
   text: string;
   voice: string;
+  /** Von welcher Plattform die Ansage stammt — für „Ton nach Plattform trennen“. */
+  plattform?: string;
 }
 
 export interface TTSPlayback {
   /** Dateiname im tts-Cache — der Overlay-Server serviert ihn unter /tts/. */
   fileId: string;
   durationMs: number;
+  /** Durchgereicht aus speak() — Ansage nur auf den Stream ihrer Plattform. */
+  plattform?: string;
 }
 
 /** Vorübergehender Fehler (Server überlastet/Netz) → Retry sinnvoll. Permanente
@@ -228,7 +232,7 @@ export class TTSService {
     return t;
   }
 
-  speak(text: string, voice: string): void {
+  speak(text: string, voice: string, plattform?: string): void {
     const clean = text.trim();
     if (!clean) return;
     if (this.queue.length >= QUEUE_CAP) {
@@ -236,7 +240,7 @@ export class TTSService {
       this.dropped++;
       if (this.dropped % 10 === 1) log.warn('TTS', `Queue voll — ${this.dropped} ansagen gedroppt`);
     }
-    this.queue.push({ text: clean, voice: voice || DEFAULT_VOICE, at: Date.now() });
+    this.queue.push({ text: clean, voice: voice || DEFAULT_VOICE, at: Date.now(), ...(plattform ? { plattform } : {}) });
     if (!this.processing) void this.processNext();
   }
 
@@ -454,7 +458,7 @@ export class TTSService {
       this.onlineGesperrtBis = 0;
     }
     if (playback) {
-      this.onAudio(playback);
+      this.onAudio(item.plattform ? { ...playback, plattform: item.plattform } : playback);
       // WÄHREND gesprochen wird, die NÄCHSTE Ansage schon holen.
       //
       // Vorher lief alles streng nacheinander: sprechen, warten, dann erst die

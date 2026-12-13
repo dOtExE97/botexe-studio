@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { toast } from './ToastHost';
 import {
-  DEFAULT_MIXER, normalizeMixer, channelGain, categoryOf, SOUND_CATEGORIES,
+  DEFAULT_MIXER, normalizeMixer, channelGain, categoryOf, SOUND_CATEGORIES, TON_PLATTFORMEN, tonZiele,
   type MixerSettings,
 } from '../../shared/mixer';
 
@@ -48,6 +48,26 @@ export function stoppeAlleSounds(): number {
   }
   laufende.clear();
   return anzahl;
+}
+
+/** Derselbe Sound noch einmal auf einem ZWEITEN Gerät (neutraler Sound bei
+ *  „Ton nach Plattform trennen" → beide Streams sollen ihn hören). Bewusst
+ *  schlank: kein Zähler, kein Ducking, keine Ende-Meldung (die macht nur das
+ *  Original, sonst liefe die Vorlese-Warteschlange doppelt weiter). Der Not-Aus
+ *  erwischt ihn trotzdem, weil er in `laufende` steht. */
+function spieleZwilling(url: string, volume: number, sink: string): void {
+  const a = new Audio(url) as SinkAudio;
+  a.volume = volume;
+  const eintrag = { a: a as HTMLAudioElement, beenden: () => { laufende.delete(eintrag); } };
+  const weg = () => { laufende.delete(eintrag); window.dispatchEvent(new CustomEvent('bx-sounds-changed')); };
+  a.addEventListener('ended', weg, { once: true });
+  a.addEventListener('error', weg, { once: true });
+  // Notbremse: hängt er beim Laden, steht er sonst ewig im Stopp-Knopf.
+  setTimeout(weg, 10 * 60_000);
+  laufende.add(eintrag);
+  const los = () => { void a.play().catch(weg); };
+  if (sink && a.setSinkId) a.setSinkId(sink).catch(() => { /* Original meldet Gerätefehler schon */ }).finally(los);
+  else los();
 }
 
 /** Läuft gerade irgendein Sound? (für die Anzeige des Stopp-Knopfs) */
@@ -101,6 +121,14 @@ export default function SoundPlayer() {
       for (const c of SOUND_CATEGORIES) {
         const ch = mixer.current.channels[c];
         next[c] = ch.sinkId ? one(ch.sinkId, ch.sinkLabel) : globalId; // eigenes Gerät oder global
+      }
+      // „Ton nach Plattform trennen": je Plattform ein Gerät ('' = Kanal-Gerät).
+      for (const pf of TON_PLATTFORMEN) {
+        const g = mixer.current.plattformTon[pf];
+        // Nur ein Name (z. B. vorab eingetragen, die ID vergibt erst Chromium) → per Name suchen.
+        next[`pf-${pf}`] = g.sinkId
+          ? one(g.sinkId, g.sinkLabel)
+          : (g.sinkLabel ? (outs.find((d) => d.label === g.sinkLabel)?.deviceId ?? '') : '');
       }
       sinks.current = next;
     };
@@ -249,7 +277,19 @@ export default function SoundPlayer() {
       const start = () => { if (fertig) return; void audio.play().catch(done); };
       // Gewähltes Ausgabegerät anwenden: Kanal-Gerät (falls gesetzt) sonst global;
       // Vorhören immer global. Bei Fehler trotzdem abspielen (Fallback Standard).
-      const targetSink = isPreview ? sinks.current.global : (sinks.current[category] ?? sinks.current.global);
+      const kanalSink = isPreview ? sinks.current.global : (sinks.current[category] ?? sinks.current.global);
+      // Ton nach Plattform getrennt: Twitch-Sound nur aufs Twitch-Gerät, TikTok-
+      // Sound nur aufs TikTok-Gerät. Ohne Plattform (Deck, Soundboard) auf BEIDE —
+      // das zweite Gerät bekommt einen „Zwilling" (siehe unten).
+      const ziele = isPreview ? null : tonZiele(mixer.current, cmd.plattform);
+      const sinkFuer = (pf: string): string => sinks.current[`pf-${pf}`] || kanalSink || '';
+      const targetSink = ziele ? sinkFuer(ziele[0]!) : kanalSink;
+      if (ziele) {
+        for (const pf of ziele.slice(1)) {
+          const s = sinkFuer(pf);
+          if (s !== targetSink) spieleZwilling(cmd.url, audio.volume, s);
+        }
+      }
       if (targetSink && audio.setSinkId) {
         // Fehler NICHT verschlucken: Vorher landete das Fehlerobjekt als erstes
         // Argument in start() und war damit weg. Der Ton lief dann still auf dem

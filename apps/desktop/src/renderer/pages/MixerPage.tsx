@@ -3,11 +3,17 @@
 // Ausgabegerät. So kann man z.B. die TTS-Stimme auf einen separaten Rodecaster-/
 // VoiceMeeter-Kanal legen und getrennt im Stream mischen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Sliders, Mic, Gift, AudioLines, Gamepad2, Volume2, VolumeX, Play } from 'lucide-react';
+import { Sliders, Mic, Gift, AudioLines, Gamepad2, Volume2, VolumeX, Play, Split } from 'lucide-react';
 import {
   DEFAULT_MIXER, normalizeMixer, channelGain, SOUND_CATEGORIES, CATEGORY_LABEL,
-  type MixerSettings, type SoundCategory,
+  TON_PLATTFORMEN, type MixerSettings, type SoundCategory, type TonPlattform,
 } from '../../shared/mixer';
+
+const PF_NAME: Record<TonPlattform, string> = { twitch: 'Twitch', tiktok: 'TikTok' };
+const PF_HINT: Record<TonPlattform, string> = {
+  twitch: 'Ein Gerät, das nur OBS hört (bei dir z. B. „Virtual A").',
+  tiktok: 'Ein Gerät, das nur TikTok LIVE Studio hört (bei dir z. B. „Virtual B").',
+};
 
 const ICON: Record<SoundCategory, typeof Mic> = {
   tts: Mic, alert: Gift, soundboard: AudioLines, game: Gamepad2,
@@ -154,6 +160,55 @@ export default function MixerPage() {
           </div>
         );
       })}
+
+      {/* Ton nach Plattform trennen */}
+      <div className={`bx-card space-y-3 p-4 ${mixer.plattformTon.an ? '' : 'opacity-80'}`}>
+        <div className="flex items-start gap-3">
+          <Split size={20} className="mt-0.5 flex-none text-studio-teal" />
+          <div className="flex-1">
+            <label className="flex cursor-pointer items-center justify-between gap-3">
+              <span className="text-sm font-bold">Ton nach Plattform trennen</span>
+              <input
+                type="checkbox" checked={mixer.plattformTon.an}
+                onChange={(e) => apply({ ...mixer, plattformTon: { ...mixer.plattformTon, an: e.target.checked } })}
+                className="h-4 w-4 accent-studio-teal"
+              />
+            </label>
+            <div className="text-[11px] text-studio-muted">
+              Für zwei Streams gleichzeitig: Sounds und Ansagen von Twitch-Ereignissen hört nur dein Twitch-Stream,
+              die von TikTok nur dein TikTok-Stream. Sounds ohne Plattform (Deck, Soundboard) laufen auf beiden.
+              Wichtig: Jedes Programm darf dann nur „sein“ Gerät mithören.
+            </div>
+          </div>
+        </div>
+        {mixer.plattformTon.an && TON_PLATTFORMEN.map((pf) => (
+          <div key={pf} className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="w-14 flex-none text-xs font-bold">{PF_NAME[pf]}</span>
+              <select
+                value={mixer.plattformTon[pf].sinkId
+                  || outputs.find((o) => o.label === mixer.plattformTon[pf].sinkLabel)?.deviceId || ''}
+                onChange={(e) => {
+                  const label = outputs.find((o) => o.deviceId === e.target.value)?.label ?? '';
+                  apply({ ...mixer, plattformTon: { ...mixer.plattformTon, [pf]: { sinkId: e.target.value, sinkLabel: label } } });
+                }}
+                className="flex-1 rounded-lg bg-studio-bg px-2.5 py-1.5 text-xs"
+              >
+                <option value="">Wie der jeweilige Kanal oben</option>
+                {outputs.map((o) => <option key={o.deviceId} value={o.deviceId}>{o.label}</option>)}
+              </select>
+              <button
+                onClick={() => void playTestTone(mixer.plattformTon[pf].sinkId, mixer.master)}
+                title={`Test-Ton auf dem ${PF_NAME[pf]}-Gerät`}
+                className="bx-pill flex-none text-xs"
+              >
+                <Play size={12} className="inline" /> Test
+              </button>
+            </div>
+            <div className="pl-16 text-[11px] text-studio-muted">{PF_HINT[pf]}</div>
+          </div>
+        ))}
+      </div>
 
       <p className="text-[11px] text-studio-muted">
         Das globale Standard-Gerät stellst du in den <b>Einstellungen → Audio-Ausgabe</b> ein. Hier legst du nur fest,

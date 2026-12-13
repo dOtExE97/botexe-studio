@@ -989,3 +989,38 @@ test('Plattform: Filter liest das Layout NICHT je Ereignis nach (kein Plattenzug
     await server.stop();
   }
 });
+
+test('Widget-Sound trägt die Plattform seines Overlays; Doppel-Sperre gilt je Plattform', async () => {
+  const toene: Array<[string, string | undefined]> = [];
+  const bus = new EventBus();
+  const layouts = new Map<string, OverlayLayout>([
+    ['tw', { ...createDefaultLayout('Twitch', 'tw'), plattform: 'twitch' }],
+    ['tt', { ...createDefaultLayout('TikTok', 'tt'), plattform: 'tiktok' }],
+    ['std', createDefaultLayout('Standard', 'std')],
+  ]);
+  const server = new OverlayServer(bus, {
+    port: 0, ...makeDirs(), heartbeatMs: 0,
+    getLayout: (id) => layouts.get(id ?? 'std') ?? null,
+    getDefaultLayoutId: () => 'std',
+    onWidgetSound: (soundId, plattform) => toene.push([soundId, plattform]),
+  });
+  await server.start();
+  try {
+    const tw = await wsConnect(`${server.getWsUrl()}&profile=tw`);
+    const tt = await wsConnect(`${server.getWsUrl()}&profile=tt`);
+    const tt2 = await wsConnect(`${server.getWsUrl()}&profile=tt`); // zweite TikTok-Quelle (z.B. 2. Szene)
+    const std = await wsConnect(`${server.getWsUrl()}&profile=std`);
+    await tw.next(); await tt.next(); await tt2.next(); await std.next();
+    const ton = JSON.stringify({ kind: 'sound', soundId: 'feuerwerk.mp3' });
+    tw.ws.send(ton);
+    tt.ws.send(ton);
+    tt2.ws.send(ton); // gleiche Plattform, gleiches Widget → derselbe Treffer, nur 1×
+    await wait(60);
+    std.ws.send(JSON.stringify({ kind: 'sound', soundId: 'deck.mp3' }));
+    await wait(60);
+    assert.deepEqual(toene, [['feuerwerk.mp3', 'twitch'], ['feuerwerk.mp3', 'tiktok'], ['deck.mp3', undefined]]);
+    tw.close(); tt.close(); tt2.close(); std.close();
+  } finally {
+    await server.stop();
+  }
+});

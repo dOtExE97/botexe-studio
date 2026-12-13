@@ -110,7 +110,8 @@ export interface OverlayServerOptions {
    *  — z.B. um bedarfsabhängiges Polling (Spotify) an/aus zu schalten. */
   onClientCountChange?: (count: number) => void;
   /** Spiel-Widgets (Bingo/Zahlenraten) lösen Sounds über die App aus. */
-  onWidgetSound?: (soundId: string) => void;
+  /** plattform = die des Overlays (Layout), das den Ton auslöst — für „Ton nach Plattform trennen“. */
+  onWidgetSound?: (soundId: string, plattform?: OverlayPlattform) => void;
   /** Spiel-Sieg (z.B. Zahlen-Raten) — winId dedupliziert über OBS+TTLS+Vorschau. */
   onGameWin?: (winId: string, user: { id: string; nickname: string; profilePic?: string }) => void;
   /** Gift-Katalog (slug → Bild/Coins) — fürs Bingo & die Galerie. */
@@ -1013,13 +1014,16 @@ export class OverlayServer {
           // Spiel-Widget-Sound (Bingo-Treffer, Zahlenraten-Gewinn): über die
           // App abspielen — Dedup, weil OBS+TTLS dasselbe Widget zeigen können.
           if (msg.kind === 'sound' && typeof msg.soundId === 'string' && msg.soundId.length < 120) {
-            const last = this.soundDedup.get(msg.soundId) ?? 0;
+            // Sperre je Plattform: Dasselbe Widget im Twitch- UND im TikTok-Overlay
+            // sind zwei verschiedene Ereignisse auf zwei Streams — beide müssen klingen.
+            const schluessel = `${client.plattform ?? ''}|${msg.soundId}`;
+            const last = this.soundDedup.get(schluessel) ?? 0;
             if (now - last > 600) {
-              this.soundDedup.set(msg.soundId, now);
+              this.soundDedup.set(schluessel, now);
               if (this.soundDedup.size > 200) {
                 for (const [k, t] of this.soundDedup) if (now - t > 5_000) this.soundDedup.delete(k);
               }
-              this.options.onWidgetSound?.(msg.soundId);
+              this.options.onWidgetSound?.(msg.soundId, client.plattform);
             }
             return;
           }

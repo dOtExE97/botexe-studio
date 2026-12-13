@@ -228,3 +228,17 @@ test('sanitize lässt deutsche Umlaute in Ruhe', () => {
   // „Grusse fur Munchen".
   assert.equal(TTSService.sanitize('Grüße für München', 200), 'Grüße für München');
 });
+
+test('Ansage trägt die Plattform ihres Ereignisses bis zur Wiedergabe (auch mit Vorab-Synthese)', async () => {
+  const played: Array<[string, string | undefined]> = [];
+  const tts = new FakeTTS(tmpDir(), (p) => played.push([p.fileId, p.plattform]));
+  tts.speak('a', 'v', 'twitch');
+  tts.speak('b', 'v', 'tiktok');
+  tts.speak('c', 'v');
+  await wait(20);
+  tts.notifyEnded('f-a');
+  await wait(260);
+  tts.notifyEnded('f-b');
+  await wait(260);
+  assert.deepEqual(played, [['f-a', 'twitch'], ['f-b', 'tiktok'], ['f-c', undefined]]);
+});

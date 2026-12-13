@@ -88,6 +88,9 @@ export interface SoundCommand {
   volume: number;
   /** Mixer-Kategorie — steuert Kanal-Lautstärke/Mute/Gerät im SoundPlayer. */
   category?: SoundCategory;
+  /** Plattform des auslösenden Ereignisses — „Ton nach Plattform trennen“
+   *  legt den Sound dann nur auf das Gerät dieses Streams. Fehlt = beide. */
+  plattform?: string;
 }
 
 /** Eine Zeile im Trigger-Live-Protokoll. */
@@ -353,7 +356,7 @@ export class Studio {
       (playback) => {
         const tts = this.settings.get().tts;
         const url = `http://127.0.0.1:${this.server.getPort()}/tts/${playback.fileId}?token=${this.server.getToken()}`;
-        this.hooks.onSoundPlay({ soundId: playback.fileId, url, volume: tts.volume, category: 'tts' });
+        this.hooks.onSoundPlay({ soundId: playback.fileId, url, volume: tts.volume, category: 'tts', ...(playback.plattform ? { plattform: playback.plattform } : {}) });
       },
       () => this.settings.get().ttsCredentials,
       (message) => this.hooks.onToast?.({ type: 'error', message }),
@@ -384,7 +387,7 @@ export class Studio {
         currencyName: this.settings.get().points.currencyName,
       }),
       onClientCountChange: () => this.refreshSpotifyPolling(),
-      onWidgetSound: (soundId) => this.playSound(soundId, undefined, 'game'),
+      onWidgetSound: (soundId, plattform) => this.playSound(soundId, undefined, 'game', plattform),
       onGameWin: (_winId, user) => this.recordGameWin(user),
       giftImagesDir: this.giftCatalog.getImagesDir(),
       stickerImagesDir: this.stickerCatalog.getImagesDir(),
@@ -886,7 +889,7 @@ export class Studio {
             continue;
           }
           this.giftSoundLastAt.set(soundId, e.ts);
-          this.playSound(soundId, undefined, 'alert');
+          this.playSound(soundId, undefined, 'alert', e.plattform);
         }
         // Gar kein Sound, obwohl es ein Gift-Alert-Widget gibt: Fast immer die
         // Mindest-Coins des Widgets, eine ausgeblendete Ebene oder ein Widget
@@ -1216,7 +1219,7 @@ export class Studio {
   /** Eine Trigger-Aktion ausführen — gemeinsamer Pfad für Events und Timer. */
   private runAction(ruleId: string, action: import('@botexe/trigger-engine').TriggerAction, event: StudioEvent): void {
     if (action.kind === 'play_sound') {
-      this.playSound(action.soundId, action.volume, 'soundboard');
+      this.playSound(action.soundId, action.volume, 'soundboard', event.plattform);
     } else if (action.kind === 'obs_scene') {
       void this.obs.setScene(action.scene);
     } else if (action.kind === 'obs_visibility') {
@@ -1264,11 +1267,11 @@ export class Studio {
           'Das Glücksrad dreht, aber am Widget ist weder ein Dreh- noch ein Gewinn-Sound eingestellt — deshalb bleibt es still.');
       }
       if (ws) {
-        if (ws.spin) this.playSound(ws.spin, undefined, 'game');
+        if (ws.spin) this.playSound(ws.spin, undefined, 'game', event.plattform);
         if (ws.result) {
           const timer = setTimeout(() => {
             this.actionTimers.delete(timer);
-            this.playSound(ws.result, undefined, 'game');
+            this.playSound(ws.result, undefined, 'game', event.plattform);
           }, ws.spinMs);
           this.actionTimers.add(timer);
         }
@@ -2519,7 +2522,7 @@ export class Studio {
         .replace(/\{visits\}/g, String(visits)),
       tts.maxTextLen,
     );
-    if (text && !this.moderationBlocked(text)) this.tts.speak(text, tts.voice);
+    if (text && !this.moderationBlocked(text)) this.tts.speak(text, tts.voice, event.plattform);
   }
 
   getGreetReturning(): import('./settings-store').GreetReturningSettings { return this.settings.get().greetReturning; }
@@ -3075,7 +3078,7 @@ export class Studio {
       (tts.chatVoiceMode === 'perUser' && event.user
         ? this.tts.voiceForUser(event.user.id, tts.voice)
         : tts.voice);
-    this.tts.speak(text, voice);
+    this.tts.speak(text, voice, event.plattform);
     // ERFOLG PROTOKOLLIEREN — und zwar hier, als letzter Schritt.
     //
     // Bisher hinterließ dieser Weg bei Erfolg KEINE Spur: Im Log stand nur
@@ -3295,7 +3298,7 @@ export class Studio {
 
   // ── Sound ─────────────────────────────────────────────────────────────
 
-  playSound(soundId: string, volume?: number, category: SoundCategory = 'soundboard'): void {
+  playSound(soundId: string, volume?: number, category: SoundCategory = 'soundboard', plattform?: string): void {
     // `vol` ist die PRO-SOUND-Lautstärke (Standard 1). Die globale Skalierung
     // macht der Mixer im Renderer (Master × Kanal) — deshalb hier KEIN
     // soundVolume mehr (das war der zweite Master, siehe Migration v6→v7).
@@ -3310,7 +3313,7 @@ export class Studio {
       return;
     }
     const url = `http://127.0.0.1:${this.server.getPort()}/sounds/${encodeURIComponent(soundId)}?token=${this.server.getToken()}`;
-    this.hooks.onSoundPlay({ soundId, url, volume: vol, category });
+    this.hooks.onSoundPlay({ soundId, url, volume: vol, category, ...(plattform ? { plattform } : {}) });
   }
 
   /** MyInstants-Treffer vorhören (ohne Import): über den lokalen /preview-Proxy,
