@@ -61,6 +61,21 @@ const CSS = `
   opacity: 0; transform: translateY(calc(var(--u) * -16)); transition: opacity 350ms ease, transform 350ms cubic-bezier(.2,1.3,.4,1); }
 .bx-flw-pl.da { opacity: 1; transform: none; }
 .bx-flw-pl.weg { opacity: 0; transform: translateY(calc(var(--u) * -10)); transition-duration: 400ms; }
+
+/* ── Einzeln (teile = sticker | anzeige): der Teil füllt SEINE Box, mittig.
+   --u setzt dann passeAn() per JS (Box-Größe / Eigengröße des Teils), damit
+   Verschieben + Größer-Ziehen im Editor direkt den Teil bewegt/vergrößert. ── */
+.bx-flw.solo .bx-flw-st, .bx-flw.solo .bx-flw-pl { left: 50%; right: auto; top: 50%; bottom: auto; }
+.bx-flw.solo .bx-flw-st { transform: translate(-50%, -50%); }
+.bx-flw.solo .bx-flw-pl { transform: translate(-50%, -50%) translateY(calc(var(--u) * -16)); }
+.bx-flw.solo .bx-flw-pl.da { transform: translate(-50%, -50%); }
+.bx-flw.solo .bx-flw-pl.weg { transform: translate(-50%, -50%) translateY(calc(var(--u) * -10)); }
+/* Anzeige links-/rechtsbündig in ihrer Box (lange Namen wachsen zur Mitte). */
+.bx-flw.solo.links .bx-flw-pl { left: 2%; }
+.bx-flw.solo.rechts .bx-flw-pl { left: auto; right: 2%; }
+.bx-flw.solo.links .bx-flw-pl, .bx-flw.solo.rechts .bx-flw-pl { transform: translateY(-50%) translateY(calc(var(--u) * -16)); }
+.bx-flw.solo.links .bx-flw-pl.da, .bx-flw.solo.rechts .bx-flw-pl.da { transform: translateY(-50%); }
+.bx-flw.solo.links .bx-flw-pl.weg, .bx-flw.solo.rechts .bx-flw-pl.weg { transform: translateY(-50%) translateY(calc(var(--u) * -10)); }
 .bx-flw-av { position: relative; width: calc(var(--u) * 64); height: calc(var(--u) * 64); flex: none; }
 .bx-flw-ring { position: absolute; inset: 0; border-radius: 50%;
   background: repeating-conic-gradient(var(--fw-cyan) 0 7deg, transparent 7deg 15deg, var(--fw-pink) 15deg 22deg, transparent 22deg 30deg);
@@ -172,14 +187,25 @@ export default class FollowWert {
     this.zerstoert = false;
 
     this.el = document.createElement('div');
-    this.el.className = 'bx-flw';
+    const bund = this.teile === 'anzeige' && ['links', 'rechts'].includes(p.ausrichtung) ? ` ${p.ausrichtung}` : '';
+    this.el.className = this.teile === 'beides' ? 'bx-flw' : `bx-flw solo${bund}`;
     // Standardschrift Luckiest Guy — eine im Editor gewählte Schrift gewinnt.
     if (!p.fontFamily) this.el.style.setProperty('--bx-font-display', "'Luckiest Guy', 'Lilita One', cursive");
     this.innen = document.createElement('div');
     this.innen.className = 'bx-flw-in';
     this.el.appendChild(this.innen);
-    if (this.teile !== 'anzeige') this.innen.appendChild(this.baueSticker());
+    if (this.teile !== 'anzeige') this.innen.appendChild(this.stickerEl = this.baueSticker());
     root.appendChild(this.el);
+    if (this.teile !== 'beides') {
+      // Einzeln: Teil an die Box anpassen — jetzt, bei jeder Größenänderung und
+      // sobald die Schrift da ist (vorher ist der Sticker-Text schmaler).
+      this.passeAn();
+      if (typeof ResizeObserver === 'function') {
+        this.ro = new ResizeObserver(() => this.passeAn());
+        this.ro.observe(this.el);
+      }
+      document.fonts?.ready?.then(() => this.passeAn()).catch(() => {});
+    }
 
     if (ctx && ctx.preview && this.teile !== 'sticker') {
       // Editor: Pille stehen lassen, damit man sieht, wo sie erscheint.
@@ -191,6 +217,23 @@ export default class FollowWert {
         this.zeige(DEMO[this.demoNr], true);
       }, 3500);
     }
+  }
+
+  /** Einzeln: --u so setzen, dass der Teil seine Box füllt (Rand 4 %).
+   *  Pille: feste Bezugsgröße 420 × 80 (= langer Name wie „KalleDerKnaller“
+   *  + 4-stelliger Wert), damit sie nicht je Name springt und lange Namen
+   *  trotzdem in die Box passen. */
+  passeAn() {
+    if (this.zerstoert || this.teile === 'beides') return;
+    const bw = this.el.clientWidth, bh = this.el.clientHeight;
+    if (!(bw > 0 && bh > 0)) return;
+    let w = 420, h = 80;
+    if (this.teile === 'sticker' && this.stickerEl) {
+      this.innen.style.setProperty('--u', '1px');
+      w = this.stickerEl.offsetWidth; h = this.stickerEl.offsetHeight;
+      if (!(w > 0 && h > 0)) return;
+    }
+    this.innen.style.setProperty('--u', `${(Math.min(bw / w, bh / h) * 0.96).toFixed(4)}px`);
   }
 
   baueSticker() {
@@ -341,6 +384,7 @@ export default class FollowWert {
 
   destroy() {
     this.zerstoert = true;
+    this.ro?.disconnect();
     if (this.demoTimer) clearInterval(this.demoTimer);
     this.demoTimer = null;
     if (this.raf) cancelAnimationFrame(this.raf);

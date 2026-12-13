@@ -64,3 +64,47 @@ test('follower(): nur echte Follows, Replays und fremde Plattformen bleiben drau
   assert.equal(follower({ ...ev, user: { id: 'u1', nickname: 'R', profilePic: 'javascript:alert(1)' } }, 'alle')?.bild, '', 'nur http(s)-Bilder');
   assert.equal(follower(null, 'alle'), null);
 });
+
+// ── Einzel-Teile frei platzierbar (13.12.2026) ─────────────────────────────
+import { installiereFakeDom, type FakeElement } from './fake-dom.test-helfer.ts';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const gl = globalThis as any;
+const { default: FollowWert } = await import('./follow-wert.js');
+const alle = (el: FakeElement): FakeElement[] => el.children.flatMap((k) => [k, ...alle(k)]);
+
+test('„Sticker + Anzeige“ bleibt wie bisher: kein solo, kein eigenes --u', () => {
+  const root = installiereFakeDom();
+  const w: any = new FollowWert(root, { art: 'iq' }, {});
+  assert.equal(w.el.className, 'bx-flw');
+  assert.equal(w.innen.style.getPropertyValue('--u'), '', 'CSS-Formel (Box-Breite/1080) gilt unverändert');
+  w.destroy();
+});
+
+test('Einzel-Teil füllt seine Box: --u aus Box-Größe, Pille mit fester Bezugsgröße 420×80', () => {
+  const root = installiereFakeDom();
+  let ro: (() => void) | null = null;
+  const alt = gl.ResizeObserver;
+  gl.ResizeObserver = class { constructor(cb: () => void) { ro = cb; } observe() {} disconnect() {} };
+  try {
+    const w: any = new FollowWert(root, { art: 'iq', teile: 'anzeige' }, {});
+    assert.equal(w.el.className, 'bx-flw solo');
+    assert.equal(alle(root).filter((x) => x.classList.contains('bx-flw-st')).length, 0, 'kein Sticker im Anzeige-Teil');
+    Object.assign(w.el, { clientWidth: 840, clientHeight: 400 }); // breit → Höhe begrenzt nicht, Breite 840/420 = 2
+    ro!();
+    assert.equal(w.innen.style.getPropertyValue('--u'), `${(2 * 0.96).toFixed(4)}px`);
+    Object.assign(w.el, { clientWidth: 840, clientHeight: 40 }); // flach → Höhe 40/80 = 0.5 gewinnt
+    ro!();
+    assert.equal(w.innen.style.getPropertyValue('--u'), `${(0.5 * 0.96).toFixed(4)}px`);
+    w.destroy();
+  } finally { gl.ResizeObserver = alt; }
+});
+
+test('Sticker-Teil misst sich selbst (Eigengröße bei --u = 1px) und passt sich ein', () => {
+  const root = installiereFakeDom();
+  const w: any = new FollowWert(root, { art: 'aura', teile: 'sticker' }, {});
+  Object.assign(w.stickerEl, { offsetWidth: 550, offsetHeight: 82 });
+  Object.assign(w.el, { clientWidth: 1100, clientHeight: 82 });
+  w.passeAn();
+  assert.equal(w.innen.style.getPropertyValue('--u'), `${(1 * 0.96).toFixed(4)}px`, 'Höhe begrenzt: 82/82');
+  w.destroy();
+});
