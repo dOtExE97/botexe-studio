@@ -211,3 +211,47 @@ test('Follow-Alert zeigt einen Twitch-Follow (Twitch-ID, ohne Profilbild)', () =
   assert.equal(mitKlasse(root, 'bx-fa-label')[0]?.textContent, 'Neuer Follower');
   w.destroy();
 });
+
+// ── Gemeinsamer Chat: Geschenke + TikTok-Zuschauer (13.12.2026) ──────────────
+const textVon = (el: FakeElement): string => (el.textContent ?? '') + el.children.map(textVon).join('');
+
+test('Chat-Box ohne Schalter: Geschenke und Zuschauer bleiben draußen (altes Verhalten)', () => {
+  const root = installiereFakeDom();
+  const w: any = new ChatBox(root, {}, {});
+  w.onEvent({ type: 'gift', ts: 1, plattform: 'tiktok', user: { id: 'a', nickname: 'Romy' }, gift: { slug: 'Rose', count: 5, coinsPerUnit: 1, totalCoins: 5 } });
+  w.onEvent({ type: 'viewer_count', ts: 2, plattform: 'tiktok', viewerCount: 40 });
+  assert.equal(mitKlasse(root, 'bx-cb-msg').length, 0);
+  assert.equal(mitKlasse(root, 'bx-cb-zs').length, 0);
+  w.destroy();
+});
+
+test('Chat-Box mit „Geschenke im Chat“: TikTok-Geschenk, Bits und Raid als goldene Zeile', () => {
+  const root = installiereFakeDom();
+  const w: any = new ChatBox(root, { geschenke: true }, {});
+  w.onEvent({ type: 'gift', ts: 1, plattform: 'tiktok', user: { id: 'a', nickname: 'Romy' }, gift: { slug: 'Rose', displayName: 'Rose', count: 5, coinsPerUnit: 1, totalCoins: 5, icon: 'https://x/rose.png' } });
+  w.onEvent({ type: 'cheer', ts: 2, plattform: 'twitch', user: { id: 'b', nickname: 'Paul' }, cheer: { bits: 1500 } });
+  w.onEvent({ type: 'raid', ts: 3, plattform: 'twitch', user: { id: 'c', nickname: 'Kalle' }, raid: { viewers: 1 } });
+  w.onEvent({ type: 'like', ts: 4, plattform: 'tiktok', user: { id: 'd', nickname: 'X' }, likeCount: 5 });
+  w.onEvent({ type: 'gift', ts: 5, sticky: true, plattform: 'tiktok', user: { id: 'e', nickname: 'Alt' }, gift: { slug: 'Rose', count: 1, coinsPerUnit: 1, totalCoins: 1 } });
+  const zeilen = mitKlasse(root, 'bx-cb-gs');
+  assert.equal(zeilen.length, 3, 'Like und Sticky-Replay sind keine Zeile');
+  const texte = zeilen.map((z) => textVon(mitKlasse(z, 'bx-cb-text')[0]));
+  assert.deepEqual(texte, ['🎁 schickt 5× Rose', '💎 jubelt mit 1.500 Bits', '🚀 raidet mit 1 Zuschauer']);
+  assert.equal(mitKlasse(zeilen[0], 'bx-cb-gs-img').length, 1, 'Geschenkbild hängt dran');
+  w.destroy();
+});
+
+test('Chat-Box mit „TikTok-Zuschauer“: zeigt TikTok-Zahl, ignoriert Twitch, nimmt auch Sticky', () => {
+  const root = installiereFakeDom();
+  const w: any = new ChatBox(root, { zuschauer: true }, {});
+  const zs = mitKlasse(root, 'bx-cb-zs')[0];
+  assert.ok(zs, 'Anzeige existiert');
+  assert.equal(zs.hidden, true, 'vor der ersten Zahl versteckt');
+  w.onEvent({ type: 'viewer_count', ts: 1, plattform: 'tiktok', viewerCount: 1234, sticky: true });
+  assert.equal(zs.hidden, false);
+  assert.match(textVon(zs), /1\.234/);
+  w.onEvent({ type: 'viewer_count', ts: 2, plattform: 'twitch', viewerCount: 7 });
+  assert.match(textVon(zs), /1\.234/, 'Twitch-Zahl überschreibt nicht');
+  w.destroy();
+  assert.equal(mitKlasse(root, 'bx-cb-zs').length, 0, 'destroy räumt die Anzeige ab');
+});

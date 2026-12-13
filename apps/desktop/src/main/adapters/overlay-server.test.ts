@@ -837,6 +837,56 @@ test('Plattform: andere Nachrichten (stats, reset) gehen weiter an alle', async 
   }
 });
 
+test('Gemeinsamer Chat: Overlay mit „allePlattformen"-Ebene bekommt Fremdes markiert, Aktionen nicht', async () => {
+  const { bus, server, layouts } = await setupPlattform();
+  try {
+    const twMisch: OverlayLayout = {
+      ...createDefaultLayout('Twitch gemischt', 'twm'),
+      plattform: 'twitch',
+      layers: [{ id: 'chat', widgetType: 'chat-box', name: 'Chat', x: 0, y: 0, w: 400, h: 300, z: 1, visible: true, props: { allePlattformen: true } }],
+    };
+    layouts.set('twm', twMisch);
+    const twm = await wsConnect(`${server.getWsUrl()}&profile=twm`);
+    const tw = await wsConnect(`${server.getWsUrl()}&profile=tw`);
+    await twm.next(); await tw.next(); // layout
+    bus.publish({ type: 'chat', ts: 1, text: 'von-tiktok', plattform: 'tiktok' });
+    bus.publish({ type: 'chat', ts: 2, text: 'von-twitch', plattform: 'twitch' });
+    server.broadcast({ kind: 'action', ruleId: 'r-tt', action: { kind: 'fire_alert', targetId: 'l1' }, plattform: 'tiktok' });
+    bus.publish({ type: 'chat', ts: 4, text: 'ENDE' });
+    const misch = await bisMarker(twm);
+    assert.deepEqual(texteVon(misch), ['von-tiktok', 'von-twitch']);
+    const fremd = misch.filter((m) => m.kind === 'event').map((m) => (m.event as { fremd?: boolean }).fremd === true);
+    assert.deepEqual(fremd, [true, false], 'nur das TikTok-Ereignis ist als fremd markiert');
+    assert.equal(misch.filter((m) => m.kind === 'action').length, 0, 'fremde Aktionen kommen nie an');
+    assert.deepEqual(texteVon(await bisMarker(tw)), ['von-twitch'], 'ohne die Ebene bleibt alles wie bisher');
+    twm.close(); tw.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('Gemeinsamer Chat: ausgeblendete „allePlattformen"-Ebene mischt nicht, Sticky kommt markiert', async () => {
+  const { bus, server, layouts } = await setupPlattform();
+  try {
+    const ebene = { id: 'chat', widgetType: 'chat-box', name: 'Chat', x: 0, y: 0, w: 400, h: 300, z: 1, props: { allePlattformen: true } };
+    layouts.set('aus', { ...createDefaultLayout('aus', 'aus'), plattform: 'twitch', layers: [{ ...ebene, visible: false }] });
+    layouts.set('an', { ...createDefaultLayout('an', 'an'), plattform: 'twitch', layers: [{ ...ebene, visible: true }] });
+    bus.publish({ type: 'viewer_count', ts: 1, text: 'zs-tt', viewerCount: 12, plattform: 'tiktok' });
+    const aus = await wsConnect(`${server.getWsUrl()}&profile=aus`);
+    const an = await wsConnect(`${server.getWsUrl()}&profile=an`);
+    await aus.next(); await an.next();
+    bus.publish({ type: 'chat', ts: 4, text: 'ENDE' });
+    assert.deepEqual(texteVon(await bisMarker(aus)), []);
+    const anMsgs = await bisMarker(an);
+    assert.deepEqual(texteVon(anMsgs), ['zs-tt']);
+    const e = anMsgs[0]?.event as { sticky?: boolean; fremd?: boolean } | undefined;
+    assert.ok(e?.sticky && e.fremd, 'Nachlieferung: sticky UND fremd');
+    aus.close(); an.close();
+  } finally {
+    await server.stop();
+  }
+});
+
 test('Plattform: Sticky-Nachlieferung beim Verbinden wird gefiltert', async () => {
   const { bus, server } = await setupPlattform();
   try {

@@ -25,6 +25,7 @@ const BEWUSST_DRAUSSEN = new Map<string, string>([
   ['ts', 'setzt die Route selbst (Date.now), sonst wäre die Zeit fälschbar'],
   ['synthetic', 'setzt die Route hart auf true — sonst könnte ein Aufrufer die Absicherung aushebeln'],
   ['sticky', 'nur für den Reconnect-Replay der App, von außen sinnlos'],
+  ['fremd', 'setzt nur der Overlay-Server beim Mischen (gemeinsamer Chat), von außen sinnlos'],
   ['raumBeste', 'TikToks Raum-Bestenliste, kein sinnvoller Testwert'],
   ['anonymousViewers', 'kommt nur mit echten Zuschauerzahlen'],
   ['beliebtheit', 'TikToks eigener Wert, von außen nicht simulierbar'],

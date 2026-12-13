@@ -1397,7 +1397,7 @@ export const WIDGET_TYPES: {
   },
   {
     type: 'chat-box', label: 'Chat-Box', desc: 'Der Live-Chat direkt im Overlay.',
-    w: 420, h: 360, props: { style: 'glas', max: 8, hideAfterMs: 0, plattformZeichen: false, emojiBilder: 'auto', kistenTitel: 'CHAT AN DECK', accent: '#ff5436', fontFamily: '', fontScale: 1, textColor: '' },
+    w: 420, h: 360, props: { style: 'glas', max: 8, hideAfterMs: 0, plattformZeichen: false, emojiBilder: 'auto', kistenTitel: 'CHAT AN DECK', accent: '#ff5436', fontFamily: '', fontScale: 1, textColor: '' , allePlattformen: false, geschenke: false, zuschauer: false},
     fields: [
       styleField([
         { value: 'glas', label: 'Glas-Bubbles (Standard)' },
@@ -1410,6 +1410,9 @@ export const WIDGET_TYPES: {
       { key: 'max', label: 'Max. Nachrichten', type: 'number', hint: 'So viele Chat-Zeilen bleiben gleichzeitig sichtbar.' },
       { key: 'hideAfterMs', label: 'Ausblenden nach', type: 'seconds', hint: 'Einzelne Nachrichten verschwinden danach. 0 = bleiben.' },
       { key: 'plattformZeichen', label: 'Plattform-Zeichen vor dem Namen', type: 'boolean', uncheckedDefault: false, hint: 'Zeigt vor jedem Namen ein kleines Zeichen, ob die Nachricht von TikTok oder Twitch kommt. Praktisch, wenn ein Overlay beide Chats gemischt zeigt.' },
+      { key: 'allePlattformen', label: 'Chat von allen Plattformen', type: 'boolean', uncheckedDefault: false, hint: 'Zeigt in diesem Overlay auch den Chat der anderen Plattform, z.B. im Twitch-Overlay zusätzlich den TikTok-Chat. Nur diese Chat-Box bekommt das, alle anderen Widgets im Overlay bleiben bei ihrer Plattform. Am besten zusammen mit „Plattform-Zeichen vor dem Namen“.' },
+      { key: 'geschenke', label: 'Geschenke im Chat', type: 'boolean', uncheckedDefault: false, hint: 'Zeigt TikTok-Geschenke, Twitch-Bits und Raids als goldene Zeile im Chat, z.B. „Romy 🎁 schickt 5× Rose“.' },
+      { key: 'zuschauer', label: 'TikTok-Zuschauer anzeigen', type: 'boolean', uncheckedDefault: false, hint: 'Kleine Anzeige oben rechts in der Box: wie viele gerade auf TikTok zuschauen. Im Twitch-Overlay geht das nur zusammen mit „Chat von allen Plattformen“.' },
       { key: 'emojiBilder', label: 'Emojis als Bilder', type: 'select', hint: 'Zeigt Emojis als scharfe Bildchen statt über die Schrift — dann erscheint z.B. die Piratenflagge auch in OBS unter Windows als eine Flagge statt als einzelnes Kreuz. „Automatisch" = an beim Piraten- und Schatzkisten-Stil, sonst aus.', options: [
         { value: 'auto', label: 'Automatisch (je nach Stil)' }, { value: 'an', label: 'An' }, { value: 'aus', label: 'Aus' },
       ] },

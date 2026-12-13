@@ -282,6 +282,10 @@ export interface StudioEvent {
    *  MÜSSEN das überspringen (sonst Geister-Alerts + Doppelzählung); nur
    *  idempotente Anzeigen (Top-Gift/Top-Streak) dürfen es verarbeiten. */
   sticky?: boolean;
+  /** true = Ereignis einer ANDEREN Plattform als der des Overlays. Kommt nur
+   *  bei Quellen an, deren Layout eine Ebene mit `allePlattformen` hat, und die
+   *  Runtime reicht es nur an genau diese Ebenen weiter (gemeinsamer Chat). */
+  fremd?: boolean;
   /** Herkunft des Ereignisses. Fehlt = gilt für alle Overlays (Timer, Test,
    *  Replay). Overlays mit eigener Plattform bekommen nur Passendes. */
   plattform?: Plattform;

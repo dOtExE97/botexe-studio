@@ -411,7 +411,9 @@ async function renderLayoutIntern(layout, epoch) {
     // Typ und Name mitführen: Ohne sie stand bei einem Fehler nur „onEvent" im
     // Log — bei zwanzig Widgets im Overlay war damit nicht erkennbar, WELCHES
     // gestolpert ist. Der Name ist der, den der Streamer selbst vergeben hat.
-    const entry = { el, widget: null, typ: layer.widgetType, name: layer.name || layer.widgetType };
+    // alle: Diese Ebene will Ereignisse ALLER Plattformen (gemeinsamer Chat).
+    // Fremde Ereignisse (event.fremd) gehen ausschließlich an solche Ebenen.
+    const entry = { el, widget: null, typ: layer.widgetType, name: layer.name || layer.widgetType, alle: layer.props?.allePlattformen === true };
     liveLayers.set(layer.id, entry);
 
     const WidgetClass = await loadWidgetClass(layer.widgetType);
@@ -551,7 +553,8 @@ function gibRenderingFrei() {
 
 // ── Nachrichten-Verteilung ────────────────────────────────────────────────
 function dispatchEvent(event) {
-  for (const { widget, typ, name } of liveLayers.values()) {
+  for (const { widget, typ, name, alle } of liveLayers.values()) {
+    if (event?.fremd && !alle) continue;
     try {
       widget?.onEvent?.(event);
     } catch (err) {

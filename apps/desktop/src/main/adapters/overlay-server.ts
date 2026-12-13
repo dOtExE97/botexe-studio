@@ -151,6 +151,18 @@ interface TrackedClient {
    *  Sekunde. Aktualisiert bei jedem Layout-Versand an diesen Client
    *  (Verbinden, broadcastLayout nach Save/Default-Wechsel, rebroadcastLayouts). */
   plattform?: OverlayPlattform;
+  /** true = mindestens eine Ebene dieses Layouts will Ereignisse ALLER
+   *  Plattformen (Ebenen-Eigenschaft `allePlattformen`, z.B. die gemeinsame
+   *  Chat-Box im Twitch-Overlay). Dann bekommt die Quelle auch Fremdes — aber
+   *  markiert mit `fremd: true`, und die Runtime reicht es NUR an diese Ebenen
+   *  weiter. Alle anderen Widgets sehen weiter nur ihre eigene Plattform. */
+  mischt?: boolean;
+}
+
+/** Merkt sich am Client, was für die Ereignis-Filterung zählt. */
+function merkeLayout(client: TrackedClient, layout: OverlayLayout | null | undefined): void {
+  client.plattform = layout?.plattform;
+  client.mischt = !!layout?.layers?.some((l) => l.visible !== false && (l.props as Record<string, unknown> | undefined)?.allePlattformen === true);
 }
 
 /** Woher kommt diese Browser-Quelle? Die Unterscheidung ist im Alltag zentral:
@@ -1020,7 +1032,7 @@ export class OverlayServer {
       // Initial-Zustand: aktives Layout + sticky last-values, damit der
       // Overlay-Canvas nicht leer startet (Late-Joiner).
       const layout = this.options.getLayout(profileId || undefined);
-      client.plattform = layout?.plattform;
+      merkeLayout(client, layout);
       if (layout) this.sendTo(client, { kind: 'layout', layout }, true);
       else {
         // Die Quelle bekommt KEIN Layout und bleibt für immer leer. Bisher
@@ -1052,11 +1064,12 @@ export class OverlayServer {
       for (const e of this.bus.getAllLastValues()) {
         // Nur Passendes nachliefern: ein Twitch-Overlay bekommt keinen
         // TikTok-Stand (und umgekehrt); alte Overlays ohne Plattform alles.
-        if (!this.passtZuClient(client, e.plattform)) continue;
+        const passt = this.passtZuClient(client, e.plattform);
+        if (!passt && !client.mischt) continue;
         // sticky markieren: Rehydrierungs-Replay, KEIN neues Live-Event.
         // Effekt-/Zähler-Widgets überspringen sticky (sonst Geister-Alerts /
         // Doppelzählung bei jedem Reconnect); Top-Gift & Co. rehydrieren damit.
-        this.sendTo(client, { kind: 'event', event: { ...e, sticky: true } }, true);
+        this.sendTo(client, { kind: 'event', event: { ...e, sticky: true, ...(passt ? {} : { fremd: true }) } }, true);
       }
     });
   }
@@ -1066,7 +1079,7 @@ export class OverlayServer {
   rebroadcastLayouts(): void {
     for (const client of this.clients) {
       const layout = this.options.getLayout(client.profileId || undefined);
-      client.plattform = layout?.plattform;
+      merkeLayout(client, layout);
       if (layout) this.sendTo(client, { kind: 'layout', layout }, true);
     }
   }
@@ -1219,7 +1232,15 @@ export class OverlayServer {
       : message.kind === 'action' || message.kind === 'moment' ? message.plattform
         : undefined;
     for (const client of this.clients) {
-      if (plattform !== undefined && !this.passtZuClient(client, plattform)) continue;
+      if (plattform !== undefined && !this.passtZuClient(client, plattform)) {
+        // Fremde Plattform: nur Ereignisse, und nur an Quellen mit einer
+        // „alle Plattformen"-Ebene — markiert, damit die Runtime sie gezielt
+        // nur dorthin verteilt (Aktionen/Momente bleiben plattformrein).
+        if (client.mischt && message.kind === 'event') {
+          this.sendTo(client, { kind: 'event', event: { ...message.event, fremd: true } });
+        }
+        continue;
+      }
       this.sendTo(client, message, false, payload);
     }
   }
@@ -1246,7 +1267,7 @@ export class OverlayServer {
     for (const client of this.clients) {
       const effectiveProfileId = client.profileId || defaultId;
       if (effectiveProfileId === profileId) {
-        client.plattform = layout.plattform;
+        merkeLayout(client, layout);
         this.sendTo(client, { kind: 'layout', layout }, true);
       }
     }

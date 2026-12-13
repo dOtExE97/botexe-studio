@@ -8,6 +8,7 @@
 import { textMitStickern, hatInhalt } from './sticker-text.js';
 import { haengeTextAn, setzeTextMitEmojis } from './emoji-bild.js';
 import { istInfinite, ensureInfiniteStil, infiniteFarbe, kantenVersatz } from './thema-infinite.js';
+import { giftName } from './gift-rules.js';
 
 const STYLE_ID = 'bx-cb-style';
 const CSS = `
@@ -388,6 +389,17 @@ html .bx-frameless .bx-cb:not(.bx-cb-sticker) .bx-cb-text { -webkit-text-stroke:
 .bx-premium .bx-cb-piraten .bx-cb-name { letter-spacing: .02em; text-shadow: 0 2px 0 rgba(10,4,24,.8), 0 0 .6em rgba(0,0,0,.5); }
 @media (prefers-reduced-motion: reduce) {
   .bx-premium .bx-cb-piraten .bx-cb-msg.bx-hit { animation: bx-cb-pt-ein 300ms ease-out backwards; } }
+
+/* Geschenk-/Support-Zeilen (props.geschenke): gleiche Karte wie eine
+   Nachricht, Text in Gold, das Geschenkbild klein dahinter. */
+.bx-cb-msg.bx-cb-gs .bx-cb-text { color: #ffd23e; font-weight: 700; }
+.bx-cb-gs-img { height: 1.35em; width: auto; vertical-align: -.32em; margin-left: .25em; }
+/* TikTok-Zuschauer (props.zuschauer): kleine Pille oben rechts in der Box. */
+.bx-cb-zs { position: absolute; top: 4px; right: 6px; z-index: 6; display: flex; align-items: center; gap: .35em; pointer-events: none;
+  padding: .2em .65em; border-radius: 999px; background: rgba(8,6,20,.62); box-shadow: 0 0 0 1px rgba(255,255,255,.14);
+  color: #fff; font: 700 calc(clamp(10px, 4.6cqmin, 18px) * var(--bx-fs, 1)) / 1.2 var(--bx-font-body, sans-serif); font-variant-numeric: tabular-nums; }
+.bx-cb-zs b { color: #25f4ee; font-weight: 800; }
+.bx-cb-zs[hidden] { display: none; }
 `;
 function ensureStyle() { if (!document.getElementById(STYLE_ID)) { const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s); } }
 
@@ -662,6 +674,24 @@ function fuelleText(el, text, sticker, emojiBilder) {
   }
 }
 
+/** Text (+ Bild) für eine Geschenk-/Support-Zeile — oder null, wenn das
+ *  Ereignis keine ist. TikTok-Geschenke, Twitch-Bits und Raids. */
+export function geschenkZeile(event) {
+  if (event.type === 'gift' && event.gift) {
+    const n = Number(event.gift.count) || 1;
+    const bild = typeof event.gift.icon === 'string' && /^https?:\/\//.test(event.gift.icon) ? event.gift.icon : '';
+    return { text: `🎁 schickt ${n > 1 ? `${n}× ` : ''}${giftName(event.gift)}`, bild };
+  }
+  if (event.type === 'cheer' && event.cheer && Number(event.cheer.bits) > 0) {
+    return { text: `💎 jubelt mit ${Number(event.cheer.bits).toLocaleString('de-DE')} Bits`, bild: '' };
+  }
+  if (event.type === 'raid' && event.raid) {
+    const v = Number(event.raid.viewers) || 0;
+    return { text: `🚀 raidet mit ${v.toLocaleString('de-DE')} ${v === 1 ? 'Zuschauer' : 'Zuschauern'}`, bild: '' };
+  }
+  return null;
+}
+
 export default class ChatBox {
   constructor(root, props, ctx) {
     ensureStyle();
@@ -671,6 +701,10 @@ export default class ChatBox {
     this.style = ['glas', 'clean', 'sticker', 'piraten', 'schatzkiste'].includes(props.style) ? props.style : 'glas';
     // Standard AUS: bestehende Chat-Boxen sehen exakt aus wie vorher.
     this.plattformZeichen = props.plattformZeichen === true;
+    // Gemeinsamer Chat: Geschenke/Bits/Raids als eigene Zeile, TikTok-Zuschauer
+    // oben rechts. Beides Standard AUS — bestehende Chat-Boxen bleiben gleich.
+    this.geschenke = props.geschenke === true;
+    this.zuschauer = props.zuschauer === true;
     this.emojiBilder = emojiBilderAn(props.emojiBilder, this.style);
     // Die Schatzkiste zeigt dieselben Karten wie „Piraten" — nur in einer Szene.
     this.karten = this.style === 'piraten' || this.style === 'schatzkiste';
@@ -707,6 +741,17 @@ export default class ChatBox {
       aussen.style.setProperty('--bx-font-body', "'Saira Semi Condensed', 'Arial Narrow'");
     }
     root.appendChild(aussen);
+    if (this.zuschauer) {
+      this.zsEl = document.createElement('div');
+      this.zsEl.className = 'bx-cb-zs';
+      this.zsEl.hidden = true;
+      const marke = document.createElement('b');
+      marke.textContent = 'TikTok';
+      this.zsZahl = document.createElement('span');
+      this.zsEl.appendChild(marke);
+      this.zsEl.appendChild(this.zsZahl);
+      root.appendChild(this.zsEl);
+    }
     this.timers = new Set();
     // Zieht der Nutzer die Box kleiner, passen die eingestellten Nachrichten
     // nicht mehr hinein — dann zeigen wir eben weniger, statt oben abzuschneiden.
@@ -732,6 +777,10 @@ export default class ChatBox {
           this.onEvent({ type: 'chat', ts: Date.now(), user: { id: nick, nickname: nick }, text, ...(plattform ? { plattform } : {}) });
         });
       }
+    }
+    if (ctx?.preview) {
+      if (this.geschenke) this.onEvent({ type: 'gift', ts: Date.now(), plattform: 'tiktok', user: { id: 'demo-g', nickname: 'Romy' }, gift: { slug: 'Rose', count: 5, coinsPerUnit: 1, totalCoins: 5 } });
+      if (this.zuschauer) this.onEvent({ type: 'viewer_count', ts: Date.now(), plattform: 'tiktok', viewerCount: 128 });
     }
     this.stillBefuellen = false;
   }
@@ -792,15 +841,33 @@ export default class ChatBox {
     for (let i = 0; i < kids.length - keep; i++) kids[i].classList.add('bx-off');
   }
   onEvent(event) {
+    if (!event || typeof event !== 'object') return;
+    // Zuschauerzahl ist ein Stand, kein Effekt — auch das Reconnect-Replay zählt.
+    if (event.type === 'viewer_count') { this.zeigeZuschauer(event); return; }
     if (event.sticky) return; // Reconnect-Replay: rehydriert nur Anzeigen, keine Effekte/Zähler
-    if (event.type !== 'chat') return;
+    if (event.type === 'chat') { this.zeile(event); return; }
+    if (this.geschenke) {
+      const gs = geschenkZeile(event);
+      if (gs) this.zeile(event, gs);
+    }
+  }
+  /** TikTok-Zuschauer oben rechts (nur mit props.zuschauer). */
+  zeigeZuschauer(event) {
+    if (!this.zsEl || (event.plattform && event.plattform !== 'tiktok')) return;
+    const n = Number(event.viewerCount);
+    if (!Number.isFinite(n) || n < 0) return;
+    this.zsZahl.textContent = `👁 ${Math.round(n).toLocaleString('de-DE')}`;
+    this.zsEl.hidden = false;
+  }
+  /** Eine Zeile: Chat-Nachricht, oder mit `gs` eine Geschenk-/Support-Zeile. */
+  zeile(event, gs) {
     // Eine reine Sticker-Nachricht traegt als Text nur ein Leerzeichen. Die
     // alte Bedingung (!event.text) hat sie deshalb KOMPLETT verworfen — im
     // Mitschnitt vom 20.08.2026 waren das 8 von 21 Chat-Nachrichten (38 %).
     const stickerListe = Array.isArray(event.sticker) ? event.sticker : [];
-    if (!hatInhalt(event)) return;
+    if (!gs && !hatInhalt(event)) return;
     const msg = document.createElement('div');
-    msg.className = 'bx-cb-msg';
+    msg.className = gs ? 'bx-cb-msg bx-cb-gs' : 'bx-cb-msg';
     msg.innerHTML = `<div class="bx-cb-pic"></div><div class="bx-cb-body"><div class="bx-cb-name"></div><div class="bx-cb-text"></div></div>`;
     const name = event.user?.nickname || 'Anonym';
     const nameEl = msg.querySelector('.bx-cb-name');
@@ -825,7 +892,21 @@ export default class ChatBox {
     // Sticker-Stil hat helle Bubbles → dunklere Namensfarbe, sonst unlesbar.
     nameEl.style.color = this.ifx ? infiniteFarbe(name) : this.karten ? piratenFarbe(name)
       : this.style === 'sticker' ? nameColor(name).replace('88% 70%', '80% 34%') : nameColor(name);
-    fuelleText(msg.querySelector('.bx-cb-text'), event.text, stickerListe, this.emojiBilder);
+    if (gs) {
+      const textEl = msg.querySelector('.bx-cb-text');
+      textEl.textContent = gs.text;
+      if (gs.bild) {
+        const img = document.createElement('img');
+        img.className = 'bx-cb-gs-img';
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove());
+        img.src = gs.bild;
+        textEl.appendChild(img);
+      }
+    } else {
+      fuelleText(msg.querySelector('.bx-cb-text'), event.text, stickerListe, this.emojiBilder);
+    }
     avSet(msg.querySelector('.bx-cb-pic'), name, event.user?.profilePic);
     this.el.appendChild(msg);
     while (this.el.children.length > this.max) this.el.firstElementChild.remove();
@@ -857,5 +938,5 @@ export default class ChatBox {
     const t = setTimeout(() => { this.timers.delete(t); el.classList.remove('bx-hit'); }, 900);
     this.timers.add(t);
   }
-  destroy() { this.ro?.disconnect(); for (const t of this.timers) clearTimeout(t); this.timers.clear(); this.el.remove(); this.szene?.remove(); }
+  destroy() { this.ro?.disconnect(); for (const t of this.timers) clearTimeout(t); this.timers.clear(); this.el.remove(); this.szene?.remove(); this.zsEl?.remove(); }
 }
