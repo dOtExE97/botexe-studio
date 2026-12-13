@@ -406,6 +406,32 @@ export const WIDGET_TYPES: {
     ],
   },
   {
+    type: 'follow-wert', label: 'Follow = Wert (Aura, IQ, Level)', desc: 'Ein fester Sticker „∞ FOLLOW = DEINE AURA“ und bei jedem neuen Follower eine kleine Pille mit Profilbild, Name und seinem Wert, der kurz hochzählt („ROMY · 1.337 AURA“). Mit einem Schalter wechselst du zwischen Aura, IQ, Infinite-Level oder deinem eigenen Text. Sticker und Pille ändern sich dabei zusammen. Jeder Follower behält seine Zahl, wer zweimal kommt, bekommt dieselbe. Der Sticker steht unten links in der Box, die Pille oben rechts. Zieh die Box also so groß, dass sie beide Stellen abdeckt.',
+    w: 1080, h: 580, props: { art: 'aura', teile: 'beides', stickerText: 'Dein Alter', anzeigeText: '{wert} Jahre', wertMin: 0, wertMax: 0, dauerMs: 4500, plattform: 'alle', fontFamily: '', fontScale: 1, textColor: '' },
+    fields: [
+      { key: 'art', label: 'Was zeigt der Follow?', type: 'select', hint: 'Sticker und Anzeige wechseln zusammen. Jede Art hat ihre eigene passende Zahlenspanne.', options: [
+        { value: 'aura', label: '🔮 Deine Aura (100 bis 9.999)' },
+        { value: 'iq', label: '🧠 Dein IQ (60 bis 160)' },
+        { value: 'level', label: '∞ Dein Infinite-Level (1 bis 999)' },
+        { value: 'eigen', label: '✏️ Eigener Text' },
+      ] },
+      { key: 'stickerText', label: 'Sticker-Text', type: 'text', hint: 'Steht nach „FOLLOW =“. Beginnt er mit „Dein“ oder „Deine“, leuchtet der Rest im Verlauf.', showIf: (p) => p.art === 'eigen' },
+      { key: 'anzeigeText', label: 'Anzeige-Text', type: 'text', hint: 'Steht unter dem Namen. {wert} wird durch die Zahl ersetzt, z.B. „{wert} Jahre“ oder „Rang {wert}“.', showIf: (p) => p.art === 'eigen' },
+      { key: 'wertMin', label: 'Kleinster Wert', type: 'number', hint: 'Lass beide Felder auf 0, dann gilt die passende Spanne der gewählten Art.' },
+      { key: 'wertMax', label: 'Größter Wert', type: 'number', hint: 'Muss größer sein als der kleinste Wert, sonst gilt die Standard-Spanne.' },
+      { key: 'teile', label: 'Was ist zu sehen?', type: 'select', hint: 'Ohne Sticker kannst du ihn als eigene Ebene woanders hinsetzen: Leg das Widget dafür zweimal an.', options: [
+        { value: 'beides', label: 'Sticker + Anzeige' },
+        { value: 'sticker', label: 'Nur der Sticker' },
+        { value: 'anzeige', label: 'Nur die Anzeige bei Follows' },
+      ] },
+      { key: 'dauerMs', label: 'Anzeigedauer', type: 'seconds', hint: 'So lange bleibt die Pille stehen. Kommen viele Follows auf einmal, wird sie automatisch kürzer.' },
+      { key: 'plattform', label: 'Plattform', type: 'select', hint: 'Wessen Follows angezeigt werden.', options: [
+        { value: 'alle', label: 'Alle Plattformen' }, { value: 'tiktok', label: 'Nur TikTok' }, { value: 'twitch', label: 'Nur Twitch' },
+      ] },
+      ...STYLE_FIELDS,
+    ],
+  },
+  {
     type: 'herz-alarm', label: 'Herz-Alarm', desc: 'Große Vollbild-Animation über dem Bild — klassisch bei Teamherz (oder anderem Auslöser), oder im Modus „Ereignisse" für alle großen Momente: Level-Up, Superfan, Truhe, VIP, LIVE-Ziel. Mit Name + Profilbild, nacheinander statt durcheinander.',
     w: 1080, h: 1920, props: {
       modus: 'klassisch',
