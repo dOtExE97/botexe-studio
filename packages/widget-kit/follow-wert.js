@@ -15,7 +15,7 @@
 // props: { art: 'aura'|'iq'|'level'|'eigen', teile: 'beides'|'sticker'|'anzeige',
 //          stickerText, anzeigeText ('{wert} Jahre'), wertMin, wertMax, dauerMs, plattform }
 
-const STYLE_ID = 'bx-fw-style';
+const STYLE_ID = 'bx-flw-style';
 
 /** Voreinstellungen je Art. `anzeige` bekommt den fertig formatierten Wert. */
 export const ARTEN = {
@@ -31,66 +31,66 @@ const CSS = `
 /* Wurzel = Box (container-type setzt die Runtime). --u = 1 px bei 1080 Breite,
    zusätzlich durch die Höhe gedeckelt, damit Sticker und Pille sich nie
    überlappen. Nur transform/opacity animiert (TTLS-Browser ist schwach). */
-.bx-fw { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.bx-fw-in { position: absolute; inset: 0; --u: min(calc(100cqi / 1080), calc(100cqh / 300));
+.bx-flw { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bx-flw-in { position: absolute; inset: 0; --u: min(calc(100cqi / 1080), calc(100cqh / 300));
   --fw-cyan: #8ff6ff; --fw-lila: #c9a2ff; --fw-pink: #ff8ce0; }
 
 /* ── Sticker ── */
-.bx-fw-st { position: absolute; left: calc(var(--u) * 24); bottom: calc(var(--u) * 14);
+.bx-flw-st { position: absolute; left: calc(var(--u) * 24); bottom: calc(var(--u) * 14);
   display: flex; align-items: center; gap: calc(var(--u) * 16); padding: calc(var(--u) * 13) calc(var(--u) * 30) calc(var(--u) * 13) calc(var(--u) * 16);
   border-radius: 999px; overflow: hidden; white-space: nowrap;
   background: linear-gradient(100deg, rgba(18,10,48,.78), rgba(52,22,110,.7));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 0 calc(var(--u) * 2) rgba(190,150,255,.45), 0 0 calc(var(--u) * 26) rgba(130,90,255,.45); }
-.bx-fw-st::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 30%;
+.bx-flw-st::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 30%;
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent);
-  transform: translateX(-120%) skewX(-20deg); animation: bx-fw-glanz 7s ease-in-out 2s infinite; }
-.bx-fw-acht { width: calc(var(--u) * 74); height: calc(var(--u) * 44); flex: none; filter: drop-shadow(0 0 calc(var(--u) * 6) var(--fw-cyan)); }
-.bx-fw-acht path { fill: none; stroke-width: 10; stroke-linecap: round; }
-.bx-fw-acht .p { animation: bx-fw-puls 3.2s ease-in-out infinite; }
-.bx-fw-t { font-family: var(--bx-font-display); font-size: calc(var(--u) * 50 * var(--bx-fs, 1)); line-height: 1; letter-spacing: .03em;
+  transform: translateX(-120%) skewX(-20deg); animation: bx-flw-glanz 7s ease-in-out 2s infinite; }
+.bx-flw-acht { width: calc(var(--u) * 74); height: calc(var(--u) * 44); flex: none; filter: drop-shadow(0 0 calc(var(--u) * 6) var(--fw-cyan)); }
+.bx-flw-acht path { fill: none; stroke-width: 10; stroke-linecap: round; }
+.bx-flw-acht .p { animation: bx-flw-puls 3.2s ease-in-out infinite; }
+.bx-flw-t { font-family: var(--bx-font-display); font-size: calc(var(--u) * 50 * var(--bx-fs, 1)); line-height: 1; letter-spacing: .03em;
   text-transform: uppercase; color: var(--bx-text, #fff); padding-top: .12em; }
-.bx-fw-t small { font-size: .56em; letter-spacing: .06em; color: #cfe4ff; margin-right: .4em; vertical-align: .3em; }
-.bx-fw-t b { font-weight: inherit; background: linear-gradient(90deg, var(--fw-cyan), var(--fw-lila) 55%, var(--fw-pink));
+.bx-flw-t small { font-size: .56em; letter-spacing: .06em; color: #cfe4ff; margin-right: .4em; vertical-align: .3em; }
+.bx-flw-t b { font-weight: inherit; background: linear-gradient(90deg, var(--fw-cyan), var(--fw-lila) 55%, var(--fw-pink));
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* ── Anzeige-Pille ── */
-.bx-fw-pl { position: absolute; right: calc(var(--u) * 30); top: calc(var(--u) * 16);
+.bx-flw-pl { position: absolute; right: calc(var(--u) * 30); top: calc(var(--u) * 16);
   display: flex; align-items: center; gap: calc(var(--u) * 14); padding: calc(var(--u) * 8) calc(var(--u) * 24) calc(var(--u) * 8) calc(var(--u) * 8);
   border-radius: 999px; white-space: nowrap; max-width: calc(var(--u) * 640);
   background: rgba(14,8,38,.66); box-shadow: 0 0 0 calc(var(--u) * 1.5) rgba(190,150,255,.38), 0 calc(var(--u) * 6) calc(var(--u) * 16) rgba(0,0,0,.35);
   opacity: 0; transform: translateY(calc(var(--u) * -16)); transition: opacity 350ms ease, transform 350ms cubic-bezier(.2,1.3,.4,1); }
-.bx-fw-pl.da { opacity: 1; transform: none; }
-.bx-fw-pl.weg { opacity: 0; transform: translateY(calc(var(--u) * -10)); transition-duration: 400ms; }
-.bx-fw-av { position: relative; width: calc(var(--u) * 64); height: calc(var(--u) * 64); flex: none; }
-.bx-fw-ring { position: absolute; inset: 0; border-radius: 50%;
+.bx-flw-pl.da { opacity: 1; transform: none; }
+.bx-flw-pl.weg { opacity: 0; transform: translateY(calc(var(--u) * -10)); transition-duration: 400ms; }
+.bx-flw-av { position: relative; width: calc(var(--u) * 64); height: calc(var(--u) * 64); flex: none; }
+.bx-flw-ring { position: absolute; inset: 0; border-radius: 50%;
   background: repeating-conic-gradient(var(--fw-cyan) 0 7deg, transparent 7deg 15deg, var(--fw-pink) 15deg 22deg, transparent 22deg 30deg);
   -webkit-mask: radial-gradient(circle, transparent 0 calc(var(--u) * 28), #000 calc(var(--u) * 28.5));
   mask: radial-gradient(circle, transparent 0 calc(var(--u) * 28), #000 calc(var(--u) * 28.5));
-  animation: bx-fw-dreh 6s linear infinite; }
-.bx-fw-bild { position: absolute; inset: calc(var(--u) * 6); border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  animation: bx-flw-dreh 6s linear infinite; }
+.bx-flw-bild { position: absolute; inset: calc(var(--u) * 6); border-radius: 50%; overflow: hidden; display: grid; place-items: center;
   background: radial-gradient(circle at 40% 32%, #5a3fb0, #1a1040 75%); }
-.bx-fw-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.bx-fw-bild b { font-family: var(--bx-font-display); font-weight: 400; font-size: calc(var(--u) * 26); color: #fff; }
-.bx-fw-txt { min-width: 0; padding-top: calc(var(--u) * 4); }
-.bx-fw-name { font-family: var(--bx-font-display); font-size: calc(var(--u) * 18 * var(--bx-fs, 1)); letter-spacing: .08em; line-height: 1.1;
+.bx-flw-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bx-flw-bild b { font-family: var(--bx-font-display); font-weight: 400; font-size: calc(var(--u) * 26); color: #fff; }
+.bx-flw-txt { min-width: 0; padding-top: calc(var(--u) * 4); }
+.bx-flw-name { font-family: var(--bx-font-display); font-size: calc(var(--u) * 18 * var(--bx-fs, 1)); letter-spacing: .08em; line-height: 1.1;
   text-transform: uppercase; color: #d8e4ff; opacity: .88; overflow: hidden; text-overflow: ellipsis; }
-.bx-fw-wert { font-family: var(--bx-font-display); font-size: calc(var(--u) * 34 * var(--bx-fs, 1)); line-height: 1.05; letter-spacing: .03em;
+.bx-flw-wert { font-family: var(--bx-font-display); font-size: calc(var(--u) * 34 * var(--bx-fs, 1)); line-height: 1.05; letter-spacing: .03em;
   text-transform: uppercase; color: var(--bx-text, #fff); font-variant-numeric: tabular-nums; }
-.bx-fw-wert b { font-weight: inherit; color: var(--fw-cyan); }
+.bx-flw-wert b { font-weight: inherit; color: var(--fw-cyan); }
 
-@keyframes bx-fw-glanz { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(460%) skewX(-20deg); } }
-@keyframes bx-fw-puls { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
-@keyframes bx-fw-dreh { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .bx-fw *, .bx-fw *::after { animation: none !important; } }
-html.bx-perf .bx-fw *, html.bx-perf .bx-fw *::after { animation: none !important; }
+@keyframes bx-flw-glanz { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(460%) skewX(-20deg); } }
+@keyframes bx-flw-puls { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes bx-flw-dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bx-flw *, .bx-flw *::after { animation: none !important; } }
+html.bx-perf .bx-flw *, html.bx-perf .bx-flw *::after { animation: none !important; }
 /* Rahmen ausblenden: Text steht ohne Glas auf dem Bild — Kontur für Lesbarkeit. */
-html .bx-frameless .bx-fw-st, html .bx-frameless .bx-fw-pl { background: none; box-shadow: none; }
-html .bx-frameless .bx-fw-t, html .bx-frameless .bx-fw-wert, html .bx-frameless .bx-fw-name { -webkit-text-stroke: max(1.5px, .08em) #0a0b12; paint-order: stroke fill; }
-html .bx-frameless .bx-fw-t b { -webkit-text-stroke: 0; filter: drop-shadow(0 0 .06em #0a0b12) drop-shadow(0 0 .06em #0a0b12); }
+html .bx-frameless .bx-flw-st, html .bx-frameless .bx-flw-pl { background: none; box-shadow: none; }
+html .bx-frameless .bx-flw-t, html .bx-frameless .bx-flw-wert, html .bx-frameless .bx-flw-name { -webkit-text-stroke: max(1.5px, .08em) #0a0b12; paint-order: stroke fill; }
+html .bx-frameless .bx-flw-t b { -webkit-text-stroke: 0; filter: drop-shadow(0 0 .06em #0a0b12) drop-shadow(0 0 .06em #0a0b12); }
 `;
 
-const ACHT = '<svg class="bx-fw-acht" viewBox="-60 -30 120 60" aria-hidden="true"><defs><linearGradient id="bx-fw-g" x1="0" x2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset="1" stop-color="#ff8ce0"/></linearGradient></defs>'
-  + '<path stroke="url(#bx-fw-g)" d="M0,0 C-14,-22 -50,-24 -50,0 C-50,24 -14,22 0,0 C14,-22 50,-24 50,0 C50,24 14,22 0,0Z"/>'
+const ACHT = '<svg class="bx-flw-acht" viewBox="-60 -30 120 60" aria-hidden="true"><defs><linearGradient id="bx-flw-g" x1="0" x2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset="1" stop-color="#ff8ce0"/></linearGradient></defs>'
+  + '<path stroke="url(#bx-flw-g)" d="M0,0 C-14,-22 -50,-24 -50,0 C-50,24 -14,22 0,0 C14,-22 50,-24 50,0 C50,24 14,22 0,0Z"/>'
   + '<path class="p" stroke="#fff" stroke-opacity=".35" d="M0,0 C-14,-22 -50,-24 -50,0 C-50,24 -14,22 0,0 C14,-22 50,-24 50,0 C50,24 14,22 0,0Z"/></svg>';
 
 function ensureStyle() {
@@ -172,11 +172,11 @@ export default class FollowWert {
     this.zerstoert = false;
 
     this.el = document.createElement('div');
-    this.el.className = 'bx-fw';
+    this.el.className = 'bx-flw';
     // Standardschrift Luckiest Guy — eine im Editor gewählte Schrift gewinnt.
     if (!p.fontFamily) this.el.style.setProperty('--bx-font-display', "'Luckiest Guy', 'Lilita One', cursive");
     this.innen = document.createElement('div');
-    this.innen.className = 'bx-fw-in';
+    this.innen.className = 'bx-flw-in';
     this.el.appendChild(this.innen);
     if (this.teile !== 'anzeige') this.innen.appendChild(this.baueSticker());
     root.appendChild(this.el);
@@ -195,10 +195,10 @@ export default class FollowWert {
 
   baueSticker() {
     const st = document.createElement('div');
-    st.className = 'bx-fw-st';
+    st.className = 'bx-flw-st';
     st.innerHTML = ACHT;
     const t = document.createElement('div');
-    t.className = 'bx-fw-t';
+    t.className = 'bx-flw-t';
     const klein = document.createElement('small');
     klein.textContent = 'Follow =';
     t.appendChild(klein);
@@ -236,12 +236,12 @@ export default class FollowWert {
     this.pille?.remove();
     if (this.raf) cancelAnimationFrame(this.raf);
     const pl = document.createElement('div');
-    pl.className = 'bx-fw-pl';
-    pl.innerHTML = '<div class="bx-fw-av"><i class="bx-fw-ring"></i><div class="bx-fw-bild"></div></div>'
-      + '<div class="bx-fw-txt"><div class="bx-fw-name"></div><div class="bx-fw-wert"></div></div>';
-    pl.querySelector('.bx-fw-name').textContent = f.name;
-    this.setzeBild(pl.querySelector('.bx-fw-bild'), f);
-    const wertEl = pl.querySelector('.bx-fw-wert');
+    pl.className = 'bx-flw-pl';
+    pl.innerHTML = '<div class="bx-flw-av"><i class="bx-flw-ring"></i><div class="bx-flw-bild"></div></div>'
+      + '<div class="bx-flw-txt"><div class="bx-flw-name"></div><div class="bx-flw-wert"></div></div>';
+    pl.querySelector('.bx-flw-name').textContent = f.name;
+    this.setzeBild(pl.querySelector('.bx-flw-bild'), f);
+    const wertEl = pl.querySelector('.bx-flw-wert');
     const ziel = wertFuer(f.id, this.opt);
     const zeichne = (n) => this.setzeWert(wertEl, n);
     zeichne(this.opt.min);

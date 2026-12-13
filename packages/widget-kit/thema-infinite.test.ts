@@ -96,9 +96,9 @@ test('Neu in der Crew: nur der Piraten-Standardtitel wird ersetzt', () => {
 test('Follow-Banner: im Thema leer (kein Kapsel/Splitter-Spiel mehr), sonst Piraten-Banner', () => {
   const props = { titel: PIRATEN_BANNER_TITEL, unterzeile: PIRATEN_BANNER_UNTER, zeigeChance: true, tokenId: 'piraten-token.png', kisteId: 'piraten-kiste.png' };
   const { ohne, mit, wOhne, wMit } = beide((r) => new PiratenBanner(r, props, { baseUrl: 'http://x', token: 't' }) as any);
-  assert.ok(hat(ohne, 'bx-pb') && !hat(ohne, 'ifx-pb'));
+  assert.ok(hat(ohne, 'bx-pbn') && !hat(ohne, 'ifx-pb'));
   assert.match(texte(ohne), /KISTEN BIS ZUM TOKEN/);
-  assert.ok(!hat(mit, 'ifx-pb') && !hat(mit, 'bx-pb'));
+  assert.ok(!hat(mit, 'ifx-pb') && !hat(mit, 'bx-pbn'));
   assert.equal(texte(mit).trim(), '');
   assert.ok(CREW_BANNER_TITEL.startsWith('FOLLOW') && CREW_BANNER_UNTER.length > 0);
   wOhne.destroy(); wMit.destroy();
