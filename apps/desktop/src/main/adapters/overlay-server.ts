@@ -196,6 +196,31 @@ export class OverlayServer {
    *  Bingo), damit alle Overlay-Quellen dieselbe Zahl haben, aber JEDER Stream
    *  eine andere. Neu gewürfelt bei jedem Stream-Start (broadcastReset). */
   private sessionSeed = crypto.randomBytes(8).toString('hex');
+  private codeAbdruck: string | null = null;
+
+  /** App-Version + Fingerabdruck des Overlay-Codes (Runtime + Widgets).
+   *  Warum nicht nur die Version: Testbauten tragen dieselbe Nummer — dann lud
+   *  TTLS/OBS nach einem Einspielen NICHT neu und zeigte stundenlang den alten
+   *  Widget-Code (13.12.2026: Follow-Sticker winzig, obwohl längst repariert).
+   *  Nur echte Code-Änderung löst den Reload aus, ein bloßer App-Neustart nicht. */
+  private helloVersion(): string {
+    if (this.codeAbdruck === null) {
+      const h = crypto.createHash('sha1');
+      for (const dir of [this.options.runtimeDir, this.options.widgetDir]) {
+        try {
+          for (const f of fs.readdirSync(dir).sort()) {
+            const voll = path.join(dir, f);
+            try {
+              if (!fs.statSync(voll).isFile()) continue;
+              h.update(f); h.update(fs.readFileSync(voll));
+            } catch { /* Datei weg/gesperrt → nicht im Abdruck */ }
+          }
+        } catch { /* Ordner fehlt (Tests) */ }
+      }
+      this.codeAbdruck = h.digest('hex').slice(0, 10);
+    }
+    return `${this.options.appVersion ?? ''}+${this.codeAbdruck}`;
+  }
   private readonly recentClientIssues: { at: number; text: string }[] = [];
   /** soundId → letzter Abspiel-Zeitpunkt (Dedup über mehrere Overlay-Clients). */
   private soundDedup = new Map<string, number>();
@@ -1027,7 +1052,7 @@ export class OverlayServer {
       // Allererste Nachricht: App-Version. Hat die Runtime schon eine ANDERE
       // Version gesehen (= App wurde aktualisiert, Server neu gestartet), lädt
       // sie die Seite neu und holt den frischen Overlay-/Widget-Code.
-      this.sendTo(client, { kind: 'hello', version: this.options.appVersion ?? '', seed: this.sessionSeed }, true);
+      this.sendTo(client, { kind: 'hello', version: this.helloVersion(), seed: this.sessionSeed }, true);
 
       // Initial-Zustand: aktives Layout + sticky last-values, damit der
       // Overlay-Canvas nicht leer startet (Late-Joiner).

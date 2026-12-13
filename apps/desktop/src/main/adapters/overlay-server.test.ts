@@ -473,11 +473,33 @@ test('ws: ALLERERSTE nachricht ist hello mit der App-Version (Auto-Reload-Handsh
     const client = await wsConnect(server.getWsUrl());
     const hello = await client.whenHello();
     assert.equal(hello.kind, 'hello');
-    assert.equal(hello.version, '9.9.9');
+    assert.match(String(hello.version), /^9\.9\.9\+[0-9a-f]{10}$/, 'Version + Fingerabdruck des Overlay-Codes');
     client.close();
   } finally {
     await server.stop();
   }
+});
+
+test('hello-Version wechselt mit dem Overlay-Code, nicht mit dem bloßen Neustart', async () => {
+  // Testbauten haben alle dieselbe App-Version — ohne Fingerabdruck lud TTLS nach
+  // dem Einspielen NICHT neu und zeigte weiter den alten Widget-Code.
+  const versionVon = async (extra: Record<string, unknown>) => {
+    const { server } = await setup(0, { appVersion: '1.0.0', ...extra });
+    try {
+      const c = await wsConnect(server.getWsUrl());
+      const v = String((await c.whenHello()).version);
+      c.close();
+      return v;
+    } finally { await server.stop(); }
+  };
+  const a = await versionVon({});
+  const b = await versionVon({}); // „Neustart“ mit gleichem Code
+  assert.equal(a, b, 'gleicher Code → gleiche Version → kein Reload');
+  const dirs = makeDirs();
+  fs.writeFileSync(path.join(dirs.widgetDir, 'gift-alert.js'), '// widget v2');
+  const c = await versionVon(dirs);
+  assert.notEqual(c, a, 'geänderte Widget-Datei → neue Version → Overlays laden neu');
+  assert.ok(c.startsWith('1.0.0+'));
 });
 
 test('ws: client bekommt beim connect das aktive layout als erste nachricht', async () => {
