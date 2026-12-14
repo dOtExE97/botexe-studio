@@ -108,3 +108,41 @@ test('Sticker-Teil misst sich selbst (Eigengröße bei --u = 1px) und passt sich
   assert.equal(w.innen.style.getPropertyValue('--u'), `${(1 * 0.96).toFixed(4)}px`, 'Höhe begrenzt: 82/82');
   w.destroy();
 });
+
+// ── Stil „kräftig“, ∞-Schalter, Stupser (14.12.2026) ─────────────────────────
+test('Standard bleibt unverändert: Glas, ∞ vorn, kein Plus, kein Stupser', () => {
+  const root = installiereFakeDom();
+  const w: any = new FollowWert(root, { art: 'iq', teile: 'sticker' }, {});
+  assert.ok(!w.el.classList.contains('kraeftig'));
+  assert.ok(w.stickerEl.innerHTML.startsWith('<svg class="bx-flw-acht"'), 'Markup wie vorher');
+  assert.ok(!w.stickerEl.innerHTML.includes('bx-flw-plus'));
+  assert.equal(w.stupsTimer, undefined);
+  w.destroy();
+});
+
+test('kräftig ohne ∞: Klasse, Plus-Knopf, kein Zeichen', () => {
+  const root = installiereFakeDom();
+  const w: any = new FollowWert(root, { art: 'iq', teile: 'sticker', stil: 'kraeftig', zeichen: false }, {});
+  assert.ok(w.el.classList.contains('kraeftig'));
+  assert.ok(w.el.classList.contains('solo'), 'Einzel-Ansicht bleibt');
+  assert.ok(w.stickerEl.innerHTML.includes('bx-flw-plus'));
+  assert.ok(!w.stickerEl.innerHTML.includes('bx-flw-acht'));
+  w.destroy();
+});
+
+test('Stupser: Takt gedeckelt, nur mit Sticker, beim Abbau gestoppt', () => {
+  const alt = gl.setInterval, altClear = gl.clearInterval;
+  const takte: number[] = []; const gestoppt: unknown[] = [];
+  gl.setInterval = (_fn: () => void, ms: number) => { takte.push(ms); return takte.length; };
+  gl.clearInterval = (id: unknown) => { gestoppt.push(id); };
+  try {
+    const root = installiereFakeDom();
+    const w: any = new FollowWert(root, { teile: 'sticker', stupsSek: 1 }, {});
+    assert.deepEqual(takte, [5000], 'unter 5 s → 5 s');
+    w.destroy();
+    assert.ok(gestoppt.includes(1), 'Timer beim Abbau gestoppt');
+    const w2: any = new FollowWert(installiereFakeDom(), { teile: 'anzeige', stupsSek: 25 }, {});
+    assert.deepEqual(takte, [5000], 'Anzeige-Teil hat keinen Sticker → kein Stupser');
+    w2.destroy();
+  } finally { gl.setInterval = alt; gl.clearInterval = altClear; }
+});

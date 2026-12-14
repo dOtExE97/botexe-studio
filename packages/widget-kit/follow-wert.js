@@ -13,7 +13,9 @@
 // ist ein reiner Spaß-Wert, kein Los.
 //
 // props: { art: 'aura'|'iq'|'level'|'eigen', teile: 'beides'|'sticker'|'anzeige',
-//          stickerText, anzeigeText ('{wert} Jahre'), wertMin, wertMax, dauerMs, plattform }
+//          stickerText, anzeigeText ('{wert} Jahre'), wertMin, wertMax, dauerMs, plattform,
+//          stil: 'glas'|'kraeftig' (Sticker-Look), zeichen: ∞ zeigen (Standard ja),
+//          stupsSek: alle n Sekunden kurzer Hüpfer am Sticker (0 = aus) }
 
 const STYLE_ID = 'bx-flw-style';
 
@@ -93,6 +95,25 @@ const CSS = `
   text-transform: uppercase; color: var(--bx-text, #fff); font-variant-numeric: tabular-nums; }
 .bx-flw-wert b { font-weight: inherit; color: var(--fw-cyan); }
 
+/* ── Stil „kräftig“: sticht beim Durchwischen raus. Weißer Rand + Leuchten,
+   „+“-Knopf vorn (kennt man von TikTok), Schrift mit dunkler Kontur, das
+   Schlüsselwort groß, schräg und leuchtend. ── */
+.bx-flw.kraeftig .bx-flw-st { gap: calc(var(--u) * 14); padding: calc(var(--u) * 12) calc(var(--u) * 34) calc(var(--u) * 12) calc(var(--u) * 16);
+  background: linear-gradient(100deg, rgba(18,10,48,.92), rgba(70,28,140,.9));
+  box-shadow: 0 0 0 calc(var(--u) * 4) #fff, 0 0 0 calc(var(--u) * 7) #b07bff, 0 0 calc(var(--u) * 34) rgba(160,110,255,.9); }
+.bx-flw-plus { flex: none; width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; display: grid; place-items: center;
+  background: #fff; color: #4b1d9e; font-family: var(--bx-font-display); font-size: calc(var(--u) * 44); line-height: 1; padding-top: calc(var(--u) * 5); box-sizing: border-box; }
+.bx-flw.kraeftig .bx-flw-t { font-size: calc(var(--u) * 56 * var(--bx-fs, 1)); padding-top: 0;
+  -webkit-text-stroke: calc(var(--u) * 7) #12062b; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * 4) 0 #12062b; }
+.bx-flw.kraeftig .bx-flw-t small { -webkit-text-stroke-width: calc(var(--u) * 5); }
+.bx-flw.kraeftig .bx-flw-t b { display: inline-block; font-size: 1.5em; vertical-align: -.1em; margin-left: .05em; transform: rotate(-4deg);
+  background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--fw-cyan);
+  text-shadow: 0 calc(var(--u) * 4) 0 #12062b, 0 0 calc(var(--u) * 22) rgba(143,246,255,.9); }
+/* Stupser: kurz größer + wackeln. Eigene scale/rotate-Eigenschaften, damit das
+   translate der Einzel-Ansicht (solo) unangetastet bleibt. */
+.bx-flw-st.stups { animation: bx-flw-stups 1.2s ease-out; }
+@keyframes bx-flw-stups { 0% { scale: 1; rotate: 0deg; } 18% { scale: 1.14; rotate: 0deg; } 30% { scale: 1.08; rotate: 4deg; }
+  45% { scale: 1.06; rotate: -3.5deg; } 60% { scale: 1.04; rotate: 2deg; } 75% { scale: 1.02; rotate: -1deg; } 100% { scale: 1; rotate: 0deg; } }
 @keyframes bx-flw-glanz { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(460%) skewX(-20deg); } }
 @keyframes bx-flw-puls { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @keyframes bx-flw-dreh { to { transform: rotate(360deg); } }
@@ -180,6 +201,8 @@ export default class FollowWert {
     this.plattform = typeof p.plattform === 'string' ? p.plattform : 'alle';
     this.dauer = Math.max(1500, Math.min(20000, Number(p.dauerMs) || 4500));
     this.teile = ['beides', 'sticker', 'anzeige'].includes(p.teile) ? p.teile : 'beides';
+    this.stil = p.stil === 'kraeftig' ? 'kraeftig' : 'glas';
+    this.zeichen = p.zeichen !== false;
     this.schlange = [];
     this.aktuell = null;
     this.timers = new Set();
@@ -188,7 +211,7 @@ export default class FollowWert {
 
     this.el = document.createElement('div');
     const bund = this.teile === 'anzeige' && ['links', 'rechts'].includes(p.ausrichtung) ? ` ${p.ausrichtung}` : '';
-    this.el.className = this.teile === 'beides' ? 'bx-flw' : `bx-flw solo${bund}`;
+    this.el.className = (this.teile === 'beides' ? 'bx-flw' : `bx-flw solo${bund}`) + (this.stil === 'kraeftig' ? ' kraeftig' : '');
     // Standardschrift Luckiest Guy — eine im Editor gewählte Schrift gewinnt.
     if (!p.fontFamily) this.el.style.setProperty('--bx-font-display', "'Luckiest Guy', 'Lilita One', cursive");
     this.innen = document.createElement('div');
@@ -205,6 +228,16 @@ export default class FollowWert {
         this.ro.observe(this.el);
       }
       document.fonts?.ready?.then(() => this.passeAn()).catch(() => {});
+    }
+    const stups = Math.round(Number(p.stupsSek));
+    if (this.stickerEl && stups > 0) {
+      // Sekunden 5…300; die Klasse kurz entfernen + neu setzen startet die Animation neu.
+      this.stupsTimer = setInterval(() => {
+        if (this.zerstoert || !this.stickerEl) return;
+        this.stickerEl.classList.remove('stups');
+        void this.stickerEl.offsetWidth;
+        this.stickerEl.classList.add('stups');
+      }, Math.max(5, Math.min(300, stups)) * 1000);
     }
 
     if (ctx && ctx.preview && this.teile !== 'sticker') {
@@ -239,7 +272,8 @@ export default class FollowWert {
   baueSticker() {
     const st = document.createElement('div');
     st.className = 'bx-flw-st';
-    st.innerHTML = ACHT;
+    // Standard (Glas + ∞) ergibt exakt das bisherige Markup.
+    st.innerHTML = (this.stil === 'kraeftig' ? '<i class="bx-flw-plus">+</i>' : '') + (this.zeichen ? ACHT : '');
     const t = document.createElement('div');
     t.className = 'bx-flw-t';
     const klein = document.createElement('small');
@@ -387,6 +421,8 @@ export default class FollowWert {
     this.ro?.disconnect();
     if (this.demoTimer) clearInterval(this.demoTimer);
     this.demoTimer = null;
+    if (this.stupsTimer) clearInterval(this.stupsTimer);
+    this.stupsTimer = null;
     if (this.raf) cancelAnimationFrame(this.raf);
     for (const id of this.timers) clearTimeout(id);
     this.timers.clear();

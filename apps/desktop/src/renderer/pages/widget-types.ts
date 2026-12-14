@@ -407,7 +407,7 @@ export const WIDGET_TYPES: {
   },
   {
     type: 'follow-wert', label: 'Follow = Wert (Aura, IQ, Level)', desc: 'Ein fester Sticker „∞ FOLLOW = DEINE AURA“ und bei jedem neuen Follower eine kleine Pille mit Profilbild, Name und seinem Wert, der kurz hochzählt („ROMY · 1.337 AURA“). Mit einem Schalter wechselst du zwischen Aura, IQ, Infinite-Level oder deinem eigenen Text. Sticker und Pille ändern sich dabei zusammen. Jeder Follower behält seine Zahl, wer zweimal kommt, bekommt dieselbe. Der Sticker steht unten links in der Box, die Pille oben rechts. Zieh die Box also so groß, dass sie beide Stellen abdeckt.',
-    w: 1080, h: 580, props: { art: 'aura', teile: 'beides', ausrichtung: 'mitte', stickerText: 'Dein Alter', anzeigeText: '{wert} Jahre', wertMin: 0, wertMax: 0, dauerMs: 4500, plattform: 'alle', fontFamily: '', fontScale: 1, textColor: '' },
+    w: 1080, h: 580, props: { art: 'aura', teile: 'beides', ausrichtung: 'mitte', stickerText: 'Dein Alter', anzeigeText: '{wert} Jahre', wertMin: 0, wertMax: 0, dauerMs: 4500, plattform: 'alle', stil: 'glas', zeichen: true, stupsSek: 0, fontFamily: '', fontScale: 1, textColor: '' },
     fields: [
       { key: 'art', label: 'Was zeigt der Follow?', type: 'select', hint: 'Sticker und Anzeige wechseln zusammen. Jede Art hat ihre eigene passende Zahlenspanne.', options: [
         { value: 'aura', label: '🔮 Deine Aura (100 bis 9.999)' },
@@ -429,6 +429,12 @@ export const WIDGET_TYPES: {
         { value: 'rechts', label: 'Rechtsbündig' },
         { value: 'links', label: 'Linksbündig' },
       ] },
+      { key: 'stil', label: 'Sticker-Look', type: 'select', hint: '„Kräftig“ fällt beim Durchwischen auf: weißer Leuchtrand, „+“-Knopf vorn, Schrift mit Kontur und das Schlüsselwort (z.B. IQ) groß und leuchtend.', showIf: (p) => p.teile !== 'anzeige', options: [
+        { value: 'glas', label: 'Glas (dezent)' },
+        { value: 'kraeftig', label: 'Kräftig (fällt auf)' },
+      ] },
+      { key: 'zeichen', label: '∞-Zeichen im Sticker', type: 'boolean', hint: 'Das Unendlich-Zeichen vor dem Text. Aus, wenn es nicht zur gewählten Art passt.', showIf: (p) => p.teile !== 'anzeige' },
+      { key: 'stupsSek', label: 'Sticker hüpft alle … Sekunden', type: 'number', hint: 'Der Sticker wird kurz größer und wackelt (gut 1 Sekunde), damit das Auge beim Durchwischen hängen bleibt. 0 = aus, sonst 5 bis 300.', showIf: (p) => p.teile !== 'anzeige' },
       { key: 'dauerMs', label: 'Anzeigedauer', type: 'seconds', hint: 'So lange bleibt die Pille stehen. Kommen viele Follows auf einmal, wird sie automatisch kürzer.' },
       { key: 'plattform', label: 'Plattform', type: 'select', hint: 'Wessen Follows angezeigt werden.', options: [
         { value: 'alle', label: 'Alle Plattformen' }, { value: 'tiktok', label: 'Nur TikTok' }, { value: 'twitch', label: 'Nur Twitch' },
