@@ -146,3 +146,12 @@ test('Stupser: Takt gedeckelt, nur mit Sticker, beim Abbau gestoppt', () => {
     w2.destroy();
   } finally { gl.setInterval = alt; gl.clearInterval = altClear; }
 });
+
+test('kräftiger Sticker lässt Platz für den Leuchtrand (sonst schneidet die Box ihn ab)', () => {
+  const w: any = new FollowWert(installiereFakeDom(), { teile: 'sticker', stil: 'kraeftig' }, {});
+  Object.assign(w.stickerEl, { offsetWidth: 550, offsetHeight: 82 });
+  Object.assign(w.el, { clientWidth: 1100, clientHeight: 82 });
+  w.passeAn();
+  assert.equal(w.innen.style.getPropertyValue('--u'), `${(1 * 0.84).toFixed(4)}px`);
+  w.destroy();
+});

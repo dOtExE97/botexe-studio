@@ -270,7 +270,10 @@ export default class FollowWert {
       w = this.stickerEl.offsetWidth; h = this.stickerEl.offsetHeight;
       if (!(w > 0 && h > 0)) return;
     }
-    this.innen.style.setProperty('--u', `${(Math.min(bw / w, bh / h) * 0.96).toFixed(4)}px`);
+    // „Kräftig“ hat Leuchtrand + Schein außerhalb der Pille (box-shadow zählt nicht
+    // zur Eigengröße) → mehr Rand lassen, sonst schneidet die Box ihn ab.
+    const rand = this.stil === 'kraeftig' && this.teile === 'sticker' ? 0.84 : 0.96;
+    this.innen.style.setProperty('--u', `${(Math.min(bw / w, bh / h) * rand).toFixed(4)}px`);
   }
 
   baueSticker() {
