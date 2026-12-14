@@ -101,8 +101,12 @@ const CSS = `
 .bx-flw.kraeftig .bx-flw-st { gap: calc(var(--u) * 14); padding: calc(var(--u) * 12) calc(var(--u) * 34) calc(var(--u) * 12) calc(var(--u) * 16);
   background: linear-gradient(100deg, rgba(18,10,48,.92), rgba(70,28,140,.9));
   box-shadow: 0 0 0 calc(var(--u) * 4) #fff, 0 0 0 calc(var(--u) * 7) #b07bff, 0 0 calc(var(--u) * 34) rgba(160,110,255,.9); }
-.bx-flw-plus { flex: none; width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; display: grid; place-items: center;
-  background: #fff; color: #4b1d9e; font-family: var(--bx-font-display); font-size: calc(var(--u) * 44); line-height: 1; padding-top: calc(var(--u) * 5); box-sizing: border-box; }
+.bx-flw-plus { flex: none; position: relative; width: calc(var(--u) * 58); height: calc(var(--u) * 58); border-radius: 50%;
+  background: #fe2c55; box-shadow: 0 0 0 calc(var(--u) * 3.5) #fff, 0 0 calc(var(--u) * 16) rgba(254,44,85,.8); }
+/* Kreuz aus zwei Balken statt Schrift-„+“: sitzt exakt mittig und ist kräftig (TikTok-Folgen-Knopf). */
+.bx-flw-plus::before, .bx-flw-plus::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 30); height: calc(var(--u) * 8);
+  border-radius: calc(var(--u) * 4); background: #fff; transform: translate(-50%, -50%); }
+.bx-flw-plus::after { transform: translate(-50%, -50%) rotate(90deg); }
 .bx-flw.kraeftig .bx-flw-t { font-size: calc(var(--u) * 56 * var(--bx-fs, 1)); padding-top: 0;
   -webkit-text-stroke: calc(var(--u) * 7) #12062b; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * 4) 0 #12062b; }
 .bx-flw.kraeftig .bx-flw-t small { -webkit-text-stroke-width: calc(var(--u) * 5); }
@@ -273,7 +277,7 @@ export default class FollowWert {
     const st = document.createElement('div');
     st.className = 'bx-flw-st';
     // Standard (Glas + ∞) ergibt exakt das bisherige Markup.
-    st.innerHTML = (this.stil === 'kraeftig' ? '<i class="bx-flw-plus">+</i>' : '') + (this.zeichen ? ACHT : '');
+    st.innerHTML = (this.stil === 'kraeftig' ? '<i class="bx-flw-plus"></i>' : '') + (this.zeichen ? ACHT : '');
     const t = document.createElement('div');
     t.className = 'bx-flw-t';
     const klein = document.createElement('small');
