@@ -48,6 +48,16 @@ export interface LikerEntry {
   likes: number;
 }
 
+/** Kommentare bzw. Shares je Person — für den Abspann (Outro). */
+export interface ChatterEntry { id: string; nickname: string; profilePic?: string; chats: number }
+export interface SharerEntry { id: string; nickname: string; profilePic?: string; shares: number }
+export interface FollowerEntry { id: string; nickname: string; profilePic?: string }
+/** Ein Geschenk-Typ der Session mit Bild und Stückzahl. */
+export interface GeschenkEntry { slug: string; icon?: string; count: number }
+const OUTRO_PERSONEN = 5;
+const OUTRO_FOLLOWER = 24;
+const OUTRO_GESCHENKE = 12;
+
 /** Twitch-Bestenliste: Bits und Abos in EINER Punktzahl.
  *  1 Bit = 1 Punkt, 1 Abo = 500 Punkte (verschenkte Abos zählen beim
  *  Schenkenden: Anzahl × 500; eine Verlängerung ist ein Abo). 500 ist
@@ -184,6 +194,13 @@ export interface StatsSnapshot {
   totals: StatsTotals;
   topGifters: GifterEntry[];
   topLikers: LikerEntry[];
+  /** Für den Abspann; jede Liste fehlt, solange sie leer wäre. */
+  topChatters?: ChatterEntry[];
+  topSharers?: SharerEntry[];
+  /** Neue Follower dieser Session, neueste zuerst, je Person einmal. */
+  neueFollower?: FollowerEntry[];
+  /** Alle Geschenk-Typen der Session, häufigste zuerst. */
+  geschenke?: GeschenkEntry[];
   /** Twitch-Bestenliste (Bits + Abos als Punkte, siehe twitchPunkte). Fehlt,
    *  solange niemand auf Twitch gecheert oder abonniert hat. */
   topTwitch?: TwitchSupporterEntry[];
@@ -206,6 +223,11 @@ interface SerializedStats {
   likers?: LikerEntry[];
   /** Twitch-Bestenliste (optional → alte Backups bleiben lesbar). */
   twitch?: TwitchSupporterEntry[];
+  /** Abspann-Listen (optional → alte Backups bleiben lesbar). */
+  chatters?: ChatterEntry[];
+  sharers?: SharerEntry[];
+  neueFollower?: FollowerEntry[];
+  geschenke?: GeschenkEntry[];
   topGift?: GiftHighlight;
   topStreak?: GiftHighlight;
   /** Alle gesehenen Zuschauer-IDs — damit uniqueViewers nach Neustart korrekt
@@ -236,6 +258,11 @@ export class SessionStats {
   private gifters = new Map<string, GifterEntry>();
   private likers = new Map<string, LikerEntry>();
   private twitch = new Map<string, TwitchSupporterEntry>();
+  private chatters = new Map<string, ChatterEntry>();
+  private sharers = new Map<string, SharerEntry>();
+  /** Älteste zuerst; wer wieder folgt, zählt nicht doppelt. */
+  private neueFollower = new Map<string, FollowerEntry>();
+  private geschenke = new Map<string, GeschenkEntry>();
   /** TikToks eigene Raum-Bestenliste, zuletzt gemeldeter Stand (siehe apply). */
   private raumBeste: RaumPlatz[] = [];
   /** Verlauf des Abends. Wird von außen getaktet (siehe messeVerlauf) — die
@@ -347,6 +374,10 @@ export class SessionStats {
     return true;
   }
 
+  private person(user: { id: string; nickname: string; profilePic?: string }): FollowerEntry {
+    return { id: user.id, nickname: user.nickname, ...(user.profilePic ? { profilePic: user.profilePic } : {}) };
+  }
+
   private applyInner(event: StudioEvent): boolean {
     switch (event.type) {
       case 'gift': {
@@ -372,6 +403,12 @@ export class SessionStats {
           if (user.profilePic) entry.profilePic = user.profilePic;
           this.gifters.set(user.id, entry);
         }
+        if (event.gift.slug) {
+          const g = this.geschenke.get(event.gift.slug) ?? { slug: event.gift.slug, count: 0 };
+          g.count += stueck;
+          if (event.gift.icon) g.icon = event.gift.icon;
+          this.geschenke.set(g.slug, g);
+        }
         // Top-Gift (wertvollstes Einzel-Gift) & Top-Streak (höchste Combo).
         const highlight: GiftHighlight = {
           userId: user?.id ?? '',
@@ -388,6 +425,7 @@ export class SessionStats {
       }
       case 'follow':
         this.totals.follows += 1;
+        if (event.user?.id) this.neueFollower.set(event.user.id, this.person(event.user));
         return true;
       case 'sub':
       case 'superfan': {
@@ -418,9 +456,14 @@ export class SessionStats {
         return true;
       case 'share':
         this.totals.shares += 1;
+        if (event.user?.id) this.sharers.set(event.user.id, { ...this.person(event.user), shares: (this.sharers.get(event.user.id)?.shares ?? 0) + 1 });
         return true;
       case 'chat':
         this.totals.chats += 1;
+        // Der Streamer selbst ist kein Zuschauer und soll keine Bestenliste anführen.
+        if (event.user?.id && !event.user.isBroadcaster) {
+          this.chatters.set(event.user.id, { ...this.person(event.user), chats: (this.chatters.get(event.user.id)?.chats ?? 0) + 1 });
+        }
         return true;
       case 'like': {
         // Plattform-Gesamtzähler hat Vorrang (monoton); Fallback: aufaddieren.
@@ -481,10 +524,18 @@ export class SessionStats {
       .sort((a, b) => b.punkte - a.punkte || b.subs - a.subs || b.bits - a.bits)
       .slice(0, TOP_GIFTERS_LIMIT)
       .map((t) => ({ ...t }));
+    const topChatters = Array.from(this.chatters.values()).sort((a, b) => b.chats - a.chats).slice(0, OUTRO_PERSONEN).map((c) => ({ ...c }));
+    const topSharers = Array.from(this.sharers.values()).sort((a, b) => b.shares - a.shares).slice(0, OUTRO_PERSONEN).map((c) => ({ ...c }));
+    const neueFollower = Array.from(this.neueFollower.values()).slice(-OUTRO_FOLLOWER).reverse().map((f) => ({ ...f }));
+    const geschenke = Array.from(this.geschenke.values()).sort((a, b) => b.count - a.count).slice(0, OUTRO_GESCHENKE).map((g) => ({ ...g }));
     this.cached = {
       totals: { ...this.totals },
       topGifters,
       topLikers,
+      ...(topChatters.length > 0 ? { topChatters } : {}),
+      ...(topSharers.length > 0 ? { topSharers } : {}),
+      ...(neueFollower.length > 0 ? { neueFollower } : {}),
+      ...(geschenke.length > 0 ? { geschenke } : {}),
       ...(topTwitch.length > 0 ? { topTwitch } : {}),
       ...(this.raumBeste.length > 0 ? { raumBeste: this.raumBeste.map((p) => ({ ...p })) } : {}),
       ...(this.verlauf.length > 1 ? { verlauf: this.verlauf.map((p) => ({ ...p })) } : {}),
@@ -500,6 +551,10 @@ export class SessionStats {
     this.gifters.clear();
     this.likers.clear();
     this.twitch.clear();
+    this.chatters.clear();
+    this.sharers.clear();
+    this.neueFollower.clear();
+    this.geschenke.clear();
     this.seenUsers.clear();
     this.neueSuperfans.clear();
     this.topGift = undefined;
@@ -520,6 +575,10 @@ export class SessionStats {
       gifters: Array.from(this.gifters.values()),
       likers: Array.from(this.likers.values()),
       ...(this.twitch.size > 0 ? { twitch: Array.from(this.twitch.values()) } : {}),
+      ...(this.chatters.size > 0 ? { chatters: Array.from(this.chatters.values()) } : {}),
+      ...(this.sharers.size > 0 ? { sharers: Array.from(this.sharers.values()) } : {}),
+      ...(this.neueFollower.size > 0 ? { neueFollower: Array.from(this.neueFollower.values()) } : {}),
+      ...(this.geschenke.size > 0 ? { geschenke: Array.from(this.geschenke.values()) } : {}),
       topGift: this.topGift,
       topStreak: this.topStreak,
       seenUsers: Array.from(this.seenUsers),
@@ -537,6 +596,10 @@ export class SessionStats {
       for (const g of data.gifters) stats.gifters.set(g.id, { ...g });
       for (const l of data.likers ?? []) stats.likers.set(l.id, { ...l });
       for (const t of data.twitch ?? []) if (t && typeof t.id === 'string') stats.twitch.set(t.id, { ...t });
+      for (const c of data.chatters ?? []) if (c && typeof c.id === 'string') stats.chatters.set(c.id, { ...c });
+      for (const c of data.sharers ?? []) if (c && typeof c.id === 'string') stats.sharers.set(c.id, { ...c });
+      for (const f of data.neueFollower ?? []) if (f && typeof f.id === 'string') stats.neueFollower.set(f.id, { ...f });
+      for (const g of data.geschenke ?? []) if (g && typeof g.slug === 'string') stats.geschenke.set(g.slug, { ...g });
       for (const id of data.seenUsers ?? []) stats.seenUsers.add(id);
       // uniqueViewers konsistent zum wiederhergestellten Set halten.
       stats.totals.uniqueViewers = stats.seenUsers.size || stats.totals.uniqueViewers;

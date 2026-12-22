@@ -217,7 +217,7 @@ export const FRAME_FIELD: PropField = {
 // Der Geschenkzähler stand hier, solange KEINER seiner Stile eine Fläche hatte.
 // Seit den Bühnen-Stilen (Studio, Vitrine, Museum) hat er eine — und gerade dann
 // braucht man den Schalter: im Overlay ist oft kein Platz für einen Kasten.
-export const NO_FRAME_TOGGLE = new Set(['gift-fireworks', 'heart-rain', 'emojify', 'gift-cannon', 'gift-jar', 'goal-bar', 'top-rotator', 'combo', 'herz-alarm', 'einblender']);
+export const NO_FRAME_TOGGLE = new Set(['gift-fireworks', 'heart-rain', 'emojify', 'gift-cannon', 'gift-jar', 'goal-bar', 'top-rotator', 'combo', 'herz-alarm', 'einblender', 'outro']);
 
 /** „Premium-Effekte" — eine zuschaltbare Gestaltungs-Ebene für JEDES Widget.
  *  Die Regeln liegen gebündelt in widget-base.css unter .bx-premium; die
@@ -229,7 +229,7 @@ export const POLISH_FIELD: PropField = {
 };
 /** Reine Vollflächen-Effekte: dort gibt es kein Panel und keine Bilder, an
  *  denen die Premium-Ebene ansetzen könnte. */
-export const NO_POLISH = new Set(['gift-fireworks', 'heart-rain', 'emojify', 'gift-cannon', 'combo', 'herz-alarm', 'einblender']);
+export const NO_POLISH = new Set(['gift-fireworks', 'heart-rain', 'emojify', 'gift-cannon', 'combo', 'herz-alarm', 'einblender', 'outro']);
 
 /** Schriftart/Größe/Farbe werden universell an JEDES Widget angehängt (außer reine
  *  Effekt-Widgets ohne Text) — dedupliziert, damit Widgets, die sie schon haben,
@@ -240,7 +240,7 @@ export const UNIVERSAL_STYLE_FIELDS: PropField[] = [FONT_FIELD, SIZE_FIELD, TEXT
 // Draussen bleiben nur die, bei denen er nichts tun koennte: Feuerwerk und
 // Kanone zeichnen ihren Text auf Canvas, Emojis haben ein eigenes Groessen-
 // Feld, und das Medien-Widget zeigt ausser dem Platzhalter keinen Text.
-export const NO_STYLE_FIELDS = new Set(['gift-fireworks', 'gift-cannon', 'emojify', 'media', 'herz-alarm', 'einblender']);
+export const NO_STYLE_FIELDS = new Set(['gift-fireworks', 'gift-cannon', 'emojify', 'media', 'herz-alarm', 'einblender', 'outro']);
 
 /** Nur die Textgröße ist sinnvoll, Schriftart + Textfarbe nicht: Herz-Regen
  *  zeigt Emojis und Avatar-Kreise mit Initialen — keinen Fließtext, für den
@@ -441,6 +441,15 @@ export const WIDGET_TYPES: {
         { value: 'alle', label: 'Alle Plattformen' }, { value: 'tiktok', label: 'Nur TikTok' }, { value: 'twitch', label: 'Nur Twitch' },
       ] },
       ...STYLE_FIELDS,
+    ],
+  },
+  {
+    type: 'outro', label: 'Outro (3D-Abspann)', desc: 'Der große Abschied: ein 3D-Kameraflug durch Portale, der deine Leute mit Bild und Namen feiert. Neue Follower, meiste Likes, Kommentare und Shares, längste Serie, größtes Geschenk und die Top 3, alles mit den echten Zahlen des Streams. Startet per Stream Deck oder Regel; was es nicht gab, wird übersprungen.',
+    w: 1080, h: 1920, props: { gruss: '', soundId: '', bleibtSek: 120 },
+    fields: [
+      { key: 'gruss', label: 'Dein Name am Schluss', type: 'text', hint: 'Steht unter „Bis zum nächsten Mal“, am besten dein @Name. Deine eigenen Chat-Zeilen zählen dann nicht bei „Meiste Kommentare“.' },
+      { key: 'soundId', label: 'Musik/Sound', type: 'sound', hint: 'Läuft ab dem Start mit. Leer = stumm.' },
+      { key: 'bleibtSek', label: 'Schlussbild bleibt stehen (Sekunden)', type: 'number', hint: '10 bis 600. Danach blendet sich das Outro von selbst aus.' },
     ],
   },
   {

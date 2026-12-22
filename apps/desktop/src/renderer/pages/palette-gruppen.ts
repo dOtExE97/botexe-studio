@@ -33,6 +33,8 @@ export const CATEGORY_OF: Record<string, string> = {
   einblender: 'alerts',
   // „Follow = Aura/IQ/Level“: Sticker + Einblendung je Follow — ein Follow-Auftritt.
   'follow-wert': 'alerts',
+  // Abspann am Stream-Ende — ein einmaliger Vollbild-Auftritt.
+  outro: 'alerts',
   // Begrüßung für Erst-Chatter: kommt, zeigt den Namen, geht — ein Auftritt wie ein Alert.
   'neuer-pirat': 'alerts',
   bingo: 'spiele', 'guess-number': 'spiele', wheel: 'spiele', giveaway: 'spiele', 'gift-battle': 'spiele', 'live-poll': 'spiele',

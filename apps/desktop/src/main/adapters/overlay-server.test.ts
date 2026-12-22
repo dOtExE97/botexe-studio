@@ -249,6 +249,28 @@ test('http: /api/zaehler — Token Pflicht, schickt fire_alert an JEDEN Piraten-
   }
 });
 
+test('http: /api/outro — Token Pflicht, startet/stoppt nur sichtbare Outro-Widgets, 409 ohne', async () => {
+  const { server, layout } = await setup(0);
+  try {
+    const token = server.getToken();
+    const post = (q: string) => fetch(`http://127.0.0.1:${server.getPort()}/api/outro?${q}`, { method: 'POST' });
+    assert.equal((await post('aktion=start')).status, 403);
+    assert.equal((await post(`aktion=tanzen&token=${token}`)).status, 400);
+    const client = await wsConnect(server.getWsUrl());
+    await client.next(); // layout
+    assert.equal((await post(`token=${token}`)).status, 409);
+    const ebene = (id: string, visible: boolean) => ({ id, widgetType: 'outro', name: 'Outro', x: 0, y: 0, w: 1080, h: 1920, z: 99, visible });
+    layout.layers.push(ebene('o-1', true), ebene('o-2', false));
+    assert.deepEqual(await (await post(`demo=1&token=${token}`)).json(), { ok: true, ziele: 1 });
+    assert.deepEqual(await client.next(), { kind: 'action', ruleId: 'api-outro', action: { kind: 'fire_alert', targetId: 'o-1', params: { aktion: 'start', demo: true } } });
+    await post(`aktion=stop&token=${token}`);
+    assert.deepEqual(((await client.next()).action as { params: unknown }).params, { aktion: 'stop' });
+    client.close();
+  } finally {
+    await server.stop();
+  }
+});
+
 test('http: /api/twitch/* ohne verdrahtete Aktion → 501', async () => {
   const { server } = await setup(0);
   try {

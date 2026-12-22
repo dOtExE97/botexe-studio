@@ -539,6 +539,7 @@ export class OverlayServer {
     this.setupTestEventRoute(auth);
     this.setupTwitchAktionRoutes(auth);
     this.setupZaehlerRoute(auth);
+    this.setupOutroRoute(auth);
 
     this.expressApp.get('/tts/:filename', auth, (req, res) => {
       const dir = this.options.ttsDir;
@@ -660,6 +661,31 @@ export class OverlayServer {
       }
       res.setHeader('Content-Length', size);
       fs.createReadStream(target).pipe(res);
+    });
+  }
+
+  /** POST /api/outro?aktion=start|stop[&demo=1] — Abspann starten/abbrechen,
+   *  z.B. per Stream Deck. Geht wie /api/zaehler an jedes Outro-Widget der
+   *  verbundenen Overlays; 409, wenn keins da ist. */
+  private setupOutroRoute(auth: (req: Request, res: Response, next: NextFunction) => void): void {
+    this.expressApp.post('/api/outro', auth, (req, res) => {
+      const aktion = typeof req.query.aktion === 'string' ? req.query.aktion : 'start';
+      if (aktion !== 'start' && aktion !== 'stop') { res.status(400).json({ ok: false, fehler: 'Parameter „aktion" muss start oder stop sein.' }); return; }
+      const params = { aktion, ...(aktion === 'start' && req.query.demo === '1' ? { demo: true } : {}) };
+      let ziele = 0;
+      for (const client of this.clients) {
+        for (const layer of this.options.getLayout(client.profileId || undefined)?.layers ?? []) {
+          if (layer.widgetType !== 'outro' || !layer.visible) continue;
+          this.sendTo(client, { kind: 'action', ruleId: 'api-outro', action: { kind: 'fire_alert', targetId: layer.id, params } });
+          ziele++;
+        }
+      }
+      if (ziele === 0) {
+        res.status(409).json({ ok: false, fehler: this.clients.size === 0 ? 'Kein Overlay verbunden.' : 'Im angezeigten Overlay liegt kein Outro-Widget.' });
+        return;
+      }
+      log.info('Overlay', `Outro ${aktion === 'start' ? 'gestartet' : 'gestoppt'} (${ziele} Ziel${ziele === 1 ? '' : 'e'})`);
+      res.json({ ok: true, ziele });
     });
   }
 

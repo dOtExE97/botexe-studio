@@ -18,6 +18,7 @@ Diese Datei listet die Bibliotheken, die in bOtExE Studio genutzt und mit ausgel
 | [obs-websocket-js](https://github.com/obs-websocket-community-projects/obs-websocket-js) | MIT | OBS Websocket Community |
 | [react](https://github.com/facebook/react) | MIT | — |
 | [react-dom](https://github.com/facebook/react) | MIT | — |
+| [three](https://github.com/mrdoob/three.js) (gebündelt im Outro-Widget) | MIT | Three.js Authors |
 | [tiktok-live-connector](https://github.com/zerodytrash/TikTok-Live-Connector) | MIT | zerodytrash |
 | [update-electron-app](https://github.com/electron/update-electron-app) | MIT | — |
 | [ws](https://github.com/websockets/ws) | MIT | Einar Otto Stangvik |

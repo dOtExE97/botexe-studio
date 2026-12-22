@@ -337,3 +337,32 @@ test('Twitch-Bestenliste überlebt toJSON/fromJSON und verschwindet beim Reset',
   s.reset();
   assert.equal(s.snapshot().topTwitch, undefined);
 });
+
+test('Abspann-Listen: Kommentare/Shares je Person, Follower einmal, Geschenke nach Stückzahl — auch nach Neustart', () => {
+  const s = new SessionStats();
+  const u = (id: string, mehr = {}) => ({ id, nickname: id.toUpperCase(), ...mehr });
+  assert.equal(s.snapshot().topChatters, undefined, 'leer = Feld fehlt');
+  for (const id of ['a', 'b', 'b', 'chef', 'chef', 'chef']) s.apply({ type: 'chat', ts: 1, text: 'x', user: u(id, id === 'chef' ? { isBroadcaster: true } : {}) });
+  s.apply({ type: 'share', ts: 2, user: u('a') });
+  s.apply({ type: 'share', ts: 2, user: u('a') });
+  s.apply({ type: 'follow', ts: 3, user: u('a') });
+  s.apply({ type: 'follow', ts: 4, user: u('b', { profilePic: 'https://x/b.webp' }) });
+  s.apply({ type: 'follow', ts: 5, user: u('a') });
+  s.apply({ type: 'gift', ts: 6, user: u('a'), gift: { slug: 'rose', count: 5, coinsPerUnit: 1, totalCoins: 5, icon: 'https://x/r.png' } });
+  s.apply({ type: 'gift', ts: 7, user: u('a'), gift: { slug: 'galaxy', count: 1, coinsPerUnit: 1000, totalCoins: 1000 } });
+  s.apply({ type: 'chat', ts: 8, text: 'x', plattform: 'twitch', user: u('tw') });
+  const pruefe = (x: SessionStats) => {
+    const n = x.snapshot();
+    assert.deepEqual(n.topChatters?.map((c) => [c.id, c.chats]), [['b', 2], ['a', 1]], 'ohne Streamer, ohne Twitch');
+    assert.deepEqual(n.topSharers?.map((c) => [c.id, c.shares]), [['a', 2]]);
+    assert.deepEqual(n.neueFollower?.map((f) => f.id), ['b', 'a']);
+    assert.deepEqual(n.geschenke, [{ slug: 'rose', count: 5, icon: 'https://x/r.png' }, { slug: 'galaxy', count: 1 }]);
+  };
+  pruefe(s);
+  const wieder = SessionStats.fromJSON(s.toJSON());
+  assert.ok(wieder);
+  pruefe(wieder);
+  s.reset();
+  assert.equal(s.snapshot().neueFollower, undefined);
+  assert.equal(s.snapshot().geschenke, undefined);
+});
