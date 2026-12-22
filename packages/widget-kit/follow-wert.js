@@ -15,6 +15,7 @@
 // props: { art: 'aura'|'iq'|'level'|'eigen', teile: 'beides'|'sticker'|'anzeige',
 //          stickerText, anzeigeText ('{wert} Jahre'), wertMin, wertMax, dauerMs, plattform,
 //          stil: 'glas'|'kraeftig' (Sticker-Look), zeichen: ∞ zeigen (Standard ja),
+//          followGross: „FOLLOW =“ so groß wie „DEIN“ (nur kräftig, Standard aus),
 //          stupsSek: alle n Sekunden kurzer Hüpfer am Sticker (0 = aus) }
 
 const STYLE_ID = 'bx-flw-style';
@@ -113,6 +114,9 @@ const CSS = `
 .bx-flw.kraeftig .bx-flw-t b { display: inline-block; font-size: 1.5em; vertical-align: -.1em; margin-left: .05em; transform: rotate(-4deg);
   background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--fw-cyan);
   text-shadow: 0 calc(var(--u) * 4) 0 #12062b, 0 0 calc(var(--u) * 22) rgba(143,246,255,.9); }
+/* followGross: „FOLLOW =“ so groß wie „DEIN“ (Schlüsselwort dafür etwas kleiner). */
+.bx-flw.kraeftig.fgross .bx-flw-t small { font-size: 1em; vertical-align: 0; color: #fff; letter-spacing: .03em; margin-right: .22em; -webkit-text-stroke-width: calc(var(--u) * 7); }
+.bx-flw.kraeftig.fgross .bx-flw-t b { font-size: 1.3em; }
 /* Stupser: kurz größer + wackeln. Eigene scale/rotate-Eigenschaften, damit das
    translate der Einzel-Ansicht (solo) unangetastet bleibt. */
 .bx-flw-st.stups { animation: bx-flw-stups 1.2s ease-out; }
@@ -215,7 +219,8 @@ export default class FollowWert {
 
     this.el = document.createElement('div');
     const bund = this.teile === 'anzeige' && ['links', 'rechts'].includes(p.ausrichtung) ? ` ${p.ausrichtung}` : '';
-    this.el.className = (this.teile === 'beides' ? 'bx-flw' : `bx-flw solo${bund}`) + (this.stil === 'kraeftig' ? ' kraeftig' : '');
+    this.el.className = (this.teile === 'beides' ? 'bx-flw' : `bx-flw solo${bund}`) + (this.stil === 'kraeftig' ? ' kraeftig' : '')
+      + (this.stil === 'kraeftig' && p.followGross === true ? ' fgross' : '');
     // Standardschrift Luckiest Guy — eine im Editor gewählte Schrift gewinnt.
     if (!p.fontFamily) this.el.style.setProperty('--bx-font-display', "'Luckiest Guy', 'Lilita One', cursive");
     this.innen = document.createElement('div');

@@ -130,6 +130,18 @@ test('kräftig ohne ∞: Klasse, Plus-Knopf, kein Zeichen', () => {
   w.destroy();
 });
 
+test('FOLLOW groß: nur auf Wunsch und nur im kräftigen Look', () => {
+  const hat = (props: any) => {
+    const w: any = new FollowWert(installiereFakeDom(), { teile: 'sticker', ...props }, {});
+    const da = w.el.classList.contains('fgross');
+    w.destroy();
+    return da;
+  };
+  assert.equal(hat({ stil: 'kraeftig', followGross: true }), true);
+  assert.equal(hat({ stil: 'kraeftig' }), false, 'bestehende Overlays bleiben gleich');
+  assert.equal(hat({ stil: 'glas', followGross: true }), false);
+});
+
 test('Stupser: Takt gedeckelt, nur mit Sticker, beim Abbau gestoppt', () => {
   const alt = gl.setInterval, altClear = gl.clearInterval;
   const takte: number[] = []; const gestoppt: unknown[] = [];
